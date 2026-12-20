@@ -65,3 +65,7 @@ The local worker uses free routes only. Set `OPENROUTER_API_KEY` in `.env` to en
 ## Current implementation boundary
 
 Task intake and GitHub installation metadata are persisted locally. GitHub App authorization can connect one installation and list its accessible repositories when the App settings and private key are configured. Azure DevOps token exchange, product user/workspace authentication, agent execution, OpenRouter inference, pull request operations, and real check execution are not implemented yet. Dashboard agent and runtime metrics remain demo data.
+
+### Approval behavior
+
+Plan approval can be required per task. When enabled, the app records a plan hash and pauses before starting the worker; approval resumes execution. After a diff is ready, the local demo can record approval against the exact diff SHA-256. This records a local demo actor only; authentication and GitHub PR creation are not implemented.

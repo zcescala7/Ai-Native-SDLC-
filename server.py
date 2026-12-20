@@ -19,6 +19,7 @@ import stat
 import sys
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 import secrets
+import hashlib
 import sqlite3
 import subprocess
 import threading
@@ -249,6 +250,23 @@ def update_task(task_id, status, event_type, payload):
         )
 
 
+def prepare_plan_approval(task_id, intent):
+    plan = {
+        "title": intent[:120],
+        "summary": intent,
+        "steps": ["Inspect task-relevant files", "Apply the smallest scoped change", "Run configured checks"],
+    }
+    plan_json = json.dumps(plan, ensure_ascii=False, sort_keys=True)
+    plan_hash = hashlib.sha256(plan_json.encode("utf-8")).hexdigest()
+    artifact_dir = ROOT / "data" / "task-artifacts"
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+    (artifact_dir / f"{task_id}.log").write_text(
+        f"Plan awaiting approval (sha256:{plan_hash}):\n{json.dumps(plan, ensure_ascii=False, indent=2)}\n",
+        encoding="utf-8",
+    )
+    update_task(task_id, "awaiting_approval", "task.plan_awaiting_approval", {"plan_sha256": plan_hash})
+
+
 def run_local_task(task_id, intent):
     update_task(task_id, "running", "task.worker_started", {"executor": "local_worktree"})
     try:
@@ -268,8 +286,17 @@ def run_local_task(task_id, intent):
                 "artifact": str(artifact_path.relative_to(ROOT)),
             })
             return
+        diff_marker = "Generated diff:\n"
+        diff_text = result.stdout.split(diff_marker, 1)[1] if diff_marker in result.stdout else ""
+        if "\n$ npm run check:" in diff_text:
+            diff_text = diff_text.split("\n$ npm run check:", 1)[0]
+        diff_path = artifact_dir / f"{task_id}.diff"
+        diff_path.write_text(diff_text, encoding="utf-8")
+        diff_hash = hashlib.sha256(diff_text.encode("utf-8")).hexdigest()
         update_task(task_id, "ready_for_review", "task.patch_ready", {
             "artifact": str(artifact_path.relative_to(ROOT)),
+            "diff_artifact": str(diff_path.relative_to(ROOT)),
+            "patch_sha256": diff_hash,
             "base_commit": result.stdout.split("Base commit: ", 1)[-1].splitlines()[0]
             if "Base commit: " in result.stdout else None,
         })
@@ -532,10 +559,11 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_json(404, {"error": "Task not found"})
                 return
             if separator:
-                if resource != "artifact":
+                if resource not in {"artifact", "diff"}:
                     self.send_json(404, {"error": "Task resource not found"})
                     return
-                artifact_path = ROOT / "data" / "task-artifacts" / f"{task_id}.log"
+                extension = "log" if resource == "artifact" else "diff"
+                artifact_path = ROOT / "data" / "task-artifacts" / f"{task_id}.{extension}"
                 if not artifact_path.is_file():
                     self.send_json(404, {"error": "Task artifact not ready"})
                     return
@@ -616,7 +644,13 @@ class Handler(SimpleHTTPRequestHandler):
         })
 
     def do_POST(self):
-        if self.path != "/api/tasks":
+        parsed_path = urlsplit(self.path).path
+        if parsed_path.startswith("/api/tasks/"):
+            parts = parsed_path.strip("/").split("/")
+            if len(parts) == 4 and parts[0:2] == ["api", "tasks"] and parts[3] in {"approve-plan", "approve-patch"}:
+                self.handle_task_approval(parts[2], parts[3])
+                return
+        if parsed_path != "/api/tasks":
             self.send_json(404, {"error": "API endpoint not found"})
             return
 
@@ -639,6 +673,11 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_json(400, {"error": "Request body must be a JSON object"})
             return
 
+        require_plan_approval = body.get("require_plan_approval", False)
+        if not isinstance(require_plan_approval, bool):
+            self.send_json(422, {"error": "require_plan_approval must be true or false"})
+            return
+
         intent = body.get("intent")
         if not isinstance(intent, str) or not intent.strip():
             self.send_json(422, {"error": "Describe the task before submitting it"})
@@ -652,6 +691,7 @@ class Handler(SimpleHTTPRequestHandler):
         if not isinstance(configuration, dict):
             self.send_json(422, {"error": "Task configuration must be an object"})
             return
+        configuration["require_plan_approval"] = require_plan_approval
 
         repository = body.get("repository", "")
         if repository and not isinstance(repository, str):
@@ -687,17 +727,64 @@ class Handler(SimpleHTTPRequestHandler):
                 (task_id, event_payload, created_at),
             )
 
+        initial_status = "awaiting_approval" if require_plan_approval else "queued"
+        if require_plan_approval:
+            with closing(connect_db()) as connection, connection:
+                connection.execute("UPDATE tasks SET status = ? WHERE id = ?", (initial_status, task_id))
+            prepare_plan_approval(task_id, intent)
+
         self.send_json(201, {
             "task": {
                 "id": task_id,
-                "status": "queued",
+                "status": initial_status,
                 "intent": intent,
                 "configuration": configuration,
                 "created_at": created_at,
             },
-            "message": "Saved locally. The local worker has started.",
+            "message": "Plan is awaiting your approval." if require_plan_approval else "Saved locally. The local worker has started.",
         })
-        threading.Thread(target=run_local_task, args=(task_id, intent), daemon=True).start()
+        if not require_plan_approval:
+            threading.Thread(target=run_local_task, args=(task_id, intent), daemon=True).start()
+
+    def handle_task_approval(self, task_id, action):
+        with closing(connect_db()) as connection, connection:
+            task = connection.execute("SELECT intent FROM tasks WHERE id = ?", (task_id,)).fetchone()
+            events = connection.execute(
+                "SELECT event_type, payload_json FROM task_events WHERE task_id = ? ORDER BY id",
+                (task_id,),
+            ).fetchall()
+        if not task:
+            self.send_json(404, {"error": "Task not found"})
+            return
+        event_types = [event["event_type"] for event in events]
+        if action == "approve-plan":
+            plan_event = next((event for event in reversed(events) if event["event_type"] == "task.plan_awaiting_approval"), None)
+            if not plan_event:
+                self.send_json(409, {"error": "This task has no plan awaiting approval"})
+                return
+            payload = json.loads(plan_event["payload_json"])
+            plan_hash = payload["plan_sha256"]
+            if "task.plan_approved" in event_types:
+                self.send_json(409, {"error": "Plan was already approved"})
+                return
+            update_task(task_id, "queued", "task.plan_approved", {"plan_sha256": plan_hash, "actor": "local_demo_user"})
+            self.send_json(202, {"status": "queued", "plan_sha256": plan_hash, "message": "Plan approval recorded; local worker started."})
+            threading.Thread(target=run_local_task, args=(task_id, task["intent"]), daemon=True).start()
+            return
+
+        if "task.patch_ready" not in event_types:
+            self.send_json(409, {"error": "Patch is not ready for approval"})
+            return
+        if "task.patch_approved" in event_types:
+            self.send_json(409, {"error": "Patch was already approved"})
+            return
+        diff_path = ROOT / "data" / "task-artifacts" / f"{task_id}.diff"
+        if not diff_path.is_file():
+            self.send_json(409, {"error": "Generated diff is unavailable"})
+            return
+        patch_hash = hashlib.sha256(diff_path.read_bytes()).hexdigest()
+        update_task(task_id, "ready_for_review", "task.patch_approved", {"patch_sha256": patch_hash, "actor": "local_demo_user", "action": "pr_creation"})
+        self.send_json(200, {"status": "ready_for_review", "patch_sha256": patch_hash, "message": "Patch approval recorded for a future PR creation step. PR creation is not implemented."})
 
 
 if __name__ == "__main__":

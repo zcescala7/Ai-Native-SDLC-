@@ -71,9 +71,22 @@
       status.textContent = `${result.task.status} · ${result.task.intent}`;
       (result.events || []).forEach((event) => {
         const row = document.createElement('li');
-        row.textContent = `${event.created_at} · ${event.type}`;
+        const hash = event.payload && (event.payload.patch_sha256 || event.payload.plan_sha256);
+        row.textContent = `${event.created_at} · ${event.type}${hash ? ` · sha256:${hash}` : ''}`;
         eventsList.appendChild(row);
       });
+      const planApproval = result.events.find((event) => event.type === 'task.plan_awaiting_approval');
+      const patchApproved = result.events.some((event) => event.type === 'task.patch_approved');
+      const approvePlan = document.getElementById('task-approve-plan');
+      const approvePatch = document.getElementById('task-approve-patch');
+      if (approvePlan) {
+        approvePlan.hidden = result.task.status !== 'awaiting_approval' || !planApproval;
+        approvePlan.onclick = () => approveTask(taskId, 'approve-plan');
+      }
+      if (approvePatch) {
+        approvePatch.hidden = result.task.status !== 'ready_for_review' || patchApproved;
+        approvePatch.onclick = () => approveTask(taskId, 'approve-patch');
+      }
       const artifactResponse = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/artifact`);
       const artifactResult = await artifactResponse.json();
       artifact.textContent = artifactResponse.ok
@@ -82,6 +95,18 @@
     } catch (error) {
       status.textContent = `Could not load task: ${error.message}`;
     }
+  }
+
+  async function approveTask(taskId, action) {
+    const response = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/${action}`, { method: 'POST' });
+    const result = await response.json();
+    if (!response.ok) {
+      setMessage(result.error || `Approval failed (${response.status})`, 'error');
+      return;
+    }
+    setMessage(result.message, 'success');
+    await refresh();
+    await showTask(taskId);
   }
 
   async function refresh() {
@@ -111,7 +136,8 @@
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
           intent,
-          repository: (document.getElementById('task-repository') || {}).value || ''
+          repository: (document.getElementById('task-repository') || {}).value || '',
+          require_plan_approval: Boolean((document.getElementById('task-require-plan-approval') || {}).checked)
         })
       });
       const result = await response.json();

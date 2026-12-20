@@ -298,8 +298,12 @@
                       </select>
                     </div>
                     <textarea class="input-field" id="theta-intent-input" rows="2" placeholder="Enter business intent or requirements (e.g., multi-region billing with strict tenant isolation)..."></textarea>
+                    <label class="approval-choice" for="task-require-plan-approval">
+                      <input id="task-require-plan-approval" type="checkbox" />
+                      <span>Require plan approval before the worker runs</span>
+                    </label>
                     <div id="theta-parsed-summary" style="margin-top:5px;font-size:11px;font-family:var(--font-mono);color:var(--cyan);">
-                      Describe a task, then select Create task. This records a request; it does not dispatch an agent.
+                      Describe a task, choose whether plan approval is required, then create a local worker task.
                     </div>
                   </div>
 
@@ -345,6 +349,11 @@
                         <button type="button" class="btn btn--ghost btn--xs" id="task-detail-close">Close</button>
                       </div>
                       <p id="task-detail-status"></p>
+                      <div class="task-detail__actions">
+                        <button type="button" class="btn btn--primary btn--xs" id="task-approve-plan" hidden>Approve plan and start task</button>
+                        <button type="button" class="btn btn--primary btn--xs" id="task-approve-patch" hidden>Record patch approval</button>
+                        <small id="task-approval-note">Patch approval is recorded against the exact diff. PR creation is not implemented.</small>
+                      </div>
                       <pre id="task-detail-artifact">Select a task to inspect its recorded plan, route, diff, and checks.</pre>
                       <ol id="task-detail-events"></ol>
                     </section>
