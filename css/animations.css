@@ -1,0 +1,232 @@
+/* ─── Pulse Rings ───────────────────────────────────────── */
+@keyframes pulse-green {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(16,185,129,0); opacity: 1; }
+  50%       { box-shadow: 0 0 0 6px rgba(16,185,129,0.15); opacity: 0.85; }
+}
+
+@keyframes pulse-blue {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(59,130,246,0); }
+  50%       { box-shadow: 0 0 0 6px rgba(59,130,246,0.15); }
+}
+
+@keyframes pulse-red {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(239,68,68,0); }
+  50%       { box-shadow: 0 0 0 6px rgba(239,68,68,0.15); }
+}
+
+@keyframes ring-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: 0.5; transform: scale(1.08); }
+}
+
+@keyframes ring-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+@keyframes ring-blink {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.2; }
+}
+
+/* ─── Glow Pulses ───────────────────────────────────────── */
+@keyframes glow-pulse-blue {
+  0%, 100% { box-shadow: 0 0 12px rgba(59,130,246,0.2); }
+  50%       { box-shadow: 0 0 28px rgba(59,130,246,0.5); }
+}
+
+@keyframes glow-pulse-green {
+  0%, 100% { box-shadow: 0 0 12px rgba(16,185,129,0.2); }
+  50%       { box-shadow: 0 0 28px rgba(16,185,129,0.5); }
+}
+
+/* ─── Log Line Appear ───────────────────────────────────── */
+@keyframes log-appear {
+  from { opacity: 0; transform: translateX(-8px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+/* ─── Toast ─────────────────────────────────────────────── */
+@keyframes toast-in {
+  from { opacity: 0; transform: translateX(24px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes toast-out {
+  from { opacity: 1; transform: translateX(0); }
+  to   { opacity: 0; transform: translateX(24px); }
+}
+
+/* ─── Skeleton Wave ─────────────────────────────────────── */
+@keyframes skeleton-wave {
+  0%   { background-position: 400% 0; }
+  100% { background-position: -400% 0; }
+}
+
+/* ─── Gauge Shimmer ─────────────────────────────────────── */
+@keyframes shimmer-right {
+  0%   { opacity: 0; }
+  50%  { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* ─── Counter Tick ──────────────────────────────────────── */
+@keyframes count-tick {
+  0%   { transform: translateY(-4px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+
+/* ─── Particle Float ────────────────────────────────────── */
+@keyframes particle-float {
+  0%   { transform: translateY(0px) translateX(0px); opacity: 0.4; }
+  33%  { transform: translateY(-20px) translateX(10px); opacity: 0.8; }
+  66%  { transform: translateY(-10px) translateX(-8px); opacity: 0.5; }
+  100% { transform: translateY(0px) translateX(0px); opacity: 0.4; }
+}
+
+/* ─── DAG Edge Flow ─────────────────────────────────────── */
+@keyframes dash-flow {
+  from { stroke-dashoffset: 20; }
+  to   { stroke-dashoffset: 0; }
+}
+
+/* ─── Arrow Pulse ───────────────────────────────────────── */
+@keyframes arrow-pulse {
+  0%, 100% { opacity: 0.3; transform: translateX(0); }
+  50%       { opacity: 1;   transform: translateX(4px); }
+}
+
+/* ─── Fade In ───────────────────────────────────────────── */
+@keyframes fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* ─── Slide Up ──────────────────────────────────────────── */
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ─── Scale In ──────────────────────────────────────────── */
+@keyframes scale-in {
+  from { opacity: 0; transform: scale(0.9); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+/* ─── Typewriter Cursor ─────────────────────────────────── */
+@keyframes cursor-blink {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0; }
+}
+
+.typewriter-cursor {
+  display: inline-block;
+  width: 7px;
+  height: 1em;
+  background: var(--text-secondary);
+  vertical-align: text-bottom;
+  animation: cursor-blink 1s step-end infinite;
+}
+
+/* ─── Scan Line ─────────────────────────────────────────── */
+@keyframes scan-line {
+  0%   { top: -2px; opacity: 0; }
+  10%  { opacity: 1; }
+  90%  { opacity: 1; }
+  100% { top: 100%; opacity: 0; }
+}
+
+.scan-line-effect {
+  position: relative;
+  overflow: hidden;
+}
+
+.scan-line-effect::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(59,130,246,0.4), transparent);
+  animation: scan-line 4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* ─── Number Counter Animation ──────────────────────────── */
+.counter-animate {
+  animation: count-tick 0.3s ease;
+}
+
+/* ─── Active Tab Underline ──────────────────────────────── */
+.tab-btn.active::after {
+  content: '';
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--blue), var(--purple));
+  border-radius: var(--r-full) var(--r-full) 0 0;
+}
+
+/* ─── Agent Card active glow ────────────────────────────── */
+.agent-card.active-agent {
+  box-shadow: 0 0 0 1px rgba(16,185,129,0.3), 0 4px 16px rgba(16,185,129,0.1);
+}
+
+/* ─── Module Panel Animation ────────────────────────────── */
+.module-panel.active {
+  animation: slide-up 0.25s ease;
+}
+
+/* ─── Hex Node Glow ─────────────────────────────────────── */
+.hex-node.active-hex {
+  filter: drop-shadow(0 0 12px rgba(59,130,246,0.6));
+}
+
+/* ─── Progress pulse ────────────────────────────────────── */
+@keyframes progress-pulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.6; }
+}
+
+.gauge-fill.running {
+  animation: progress-pulse 1.5s ease-in-out infinite;
+}
+
+/* ─── Connection Line Draw ──────────────────────────────── */
+@keyframes line-draw {
+  from { stroke-dashoffset: 300; }
+  to   { stroke-dashoffset: 0; }
+}
+
+/* ─── Status ring breathe ───────────────────────────────── */
+@keyframes status-breathe {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50%       { transform: scale(1.15); opacity: 0.7; }
+}
+
+.status-dot.live {
+  animation: status-breathe 2s ease-in-out infinite;
+}
+
+/* ─── Background gradient shift ─────────────────────────── */
+@keyframes bg-shift {
+  0%   { background-position: 0% 50%; }
+  50%  { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.animated-gradient {
+  background: linear-gradient(135deg, #050510, #0a0520, #050510, #080515);
+  background-size: 400% 400%;
+  animation: bg-shift 12s ease infinite;
+}
+
+/* ─── Hover Lift ────────────────────────────────────────── */
+.hover-lift {
+  transition: transform var(--t-base), box-shadow var(--t-base);
+}
+
+.hover-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-lg);
+}

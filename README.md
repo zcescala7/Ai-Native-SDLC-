@@ -1,1 +1,45 @@
-# Ai-Native-SDLC-
+# AI Native SDLC prototype
+
+## Run locally
+
+Node.js and npm are used for JavaScript checks and as a convenient command to start the existing Python server. No npm packages are required.
+
+```sh
+python3 -m pip install -r requirements.txt
+npm start
+```
+
+Run the browser JavaScript syntax checks with `npm run check:js`.
+
+Open <http://localhost:8000>. Local task requests are stored in `data/tasks.sqlite3`.
+
+## Provider authorization redirects
+
+Open **Source control & model providers → Set up GitHub App** in the task workspace to enter the GitHub App slug, App ID, and path to the local private-key file. The app registration itself is created in GitHub; the setup section includes the callback URL to enter there. These non-secret settings are stored in the local SQLite database. The private-key file contents are not uploaded or stored by the app.
+
+Alternatively, provide `GITHUB_APP_SLUG`, `GITHUB_APP_ID`, and `GITHUB_APP_PRIVATE_KEY_PATH` in the server environment. Environment values are used when no value has been saved through the UI.
+
+### GitHub
+
+- Register a GitHub App and set `GITHUB_APP_SLUG` to its URL slug, `GITHUB_APP_ID` to its numeric App ID, and `GITHUB_APP_PRIVATE_KEY_PATH` to the downloaded private key file.
+- Set the App's **Setup URL** to `http://localhost:8000/auth/github/callback` so GitHub can return the installation selection and state.
+- Configure only the repository permissions and webhook events the product needs.
+- Restrict the private key file to the current user (`chmod 600 /path/to/private-key.pem`).
+
+The server validates the returned, short-lived state, exchanges the installation for a short-lived API token, verifies the installation, and lists its accessible repositories. The short-lived token is held in memory only; the local database stores the installation ID and repository metadata. The current prototype supports one local workspace/installation.
+
+### Azure DevOps
+
+- Register an application in Microsoft Entra ID and configure the Azure DevOps API permissions needed by the product.
+- Set `AZURE_ENTRA_CLIENT_ID` and `AZURE_ENTRA_TENANT_ID` (use `organizations` for a multitenant organization sign-in).
+- Register `http://localhost:8000/auth/azure-devops/callback` as a redirect URI and set `AZURE_ENTRA_REDIRECT_URI` to that exact value.
+
+The prototype redirects through Microsoft Entra ID using authorization code flow and PKCE, and validates the returned, short-lived state. It does not yet exchange the authorization code for tokens, so Azure DevOps is not connected.
+
+### OpenRouter
+
+The planned default model route is `openrouter/free`. Set `OPENROUTER_API_KEY` in the server environment when model calls are implemented. The current prototype does not send model requests. Free model access is rate limited and depends on OpenRouter/provider availability; there is no paid fallback in the product plan.
+
+## Current implementation boundary
+
+Task intake and GitHub installation metadata are persisted locally. GitHub App authorization can connect one installation and list its accessible repositories when the App settings and private key are configured. Azure DevOps token exchange, product user/workspace authentication, agent execution, OpenRouter inference, pull request operations, and real check execution are not implemented yet. Dashboard agent and runtime metrics remain demo data.

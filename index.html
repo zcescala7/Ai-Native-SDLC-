@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Native SDLC — Task Workspace</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="css/reset.css" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/layout.css" />
+  <link rel="stylesheet" href="css/components.css" />
+  <link rel="stylesheet" href="css/workspace.css" />
+  <link rel="stylesheet" href="css/animations.css" />
+
+  <style>
+    .input-field {
+      width: 100%;
+      padding: 8px 12px;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid var(--border);
+      border-radius: var(--r-sm);
+      color: var(--text-primary);
+      font-size: var(--text-xs);
+      font-family: var(--font-mono);
+      transition: border-color var(--t-base), box-shadow var(--t-base), background var(--t-base);
+      position: relative;
+      z-index: 2;
+      pointer-events: auto;
+      user-select: text;
+      -webkit-user-select: text;
+      caret-color: #60a5fa;
+      resize: vertical;
+    }
+    .input-field:hover { border-color: var(--border-bright); }
+    .input-field:focus {
+      border-color: var(--blue);
+      background: rgba(0, 0, 0, 0.58);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25);
+    }
+    .form-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+    }
+    .form-row:last-child { border-bottom: none; }
+    .form-label {
+      font-size: var(--text-xs);
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+    .slider-inline {
+      width: 100%;
+      accent-color: var(--blue);
+      cursor: pointer;
+    }
+    .stub-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--cyan);
+      background: var(--cyan-a10);
+      border: 1px solid rgba(6,182,212,0.25);
+      padding: 3px 8px;
+      border-radius: var(--r-full);
+    }
+    .prototype-truth-banner {
+      padding: 10px 20px;
+      color: #fde68a;
+      background: rgba(120, 53, 15, 0.28);
+      border-bottom: 1px solid rgba(251, 191, 36, 0.24);
+      font-size: var(--text-xs);
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body class="animated-gradient clean-workspace">
+  <canvas id="particle-canvas"></canvas>
+
+  <div id="app">
+    <div class="prototype-truth-banner" role="note">
+      <strong>Prototype demo:</strong> task requests are saved locally. Agent activity, checks, policy outcomes, runtime metrics, and approval indicators shown elsewhere are simulated; agent execution and pull request creation are not implemented.
+    </div>
+    <!-- ─── Topbar ─────────────────────────────────────────────────────── -->
+    <header class="topbar">
+      <div class="topbar__logo">
+        <div class="topbar__logo-icon">
+          <svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zm0 9l2.5-1.25L12 8.5l-2.5 1.25L12 11zm0 2.5l-5-2.5-5 2.5L12 18.5l10-5-5-2.5-5 2.5z"/></svg>
+        </div>
+        <div class="topbar__logo-text">
+          <span class="brand">AI-Native SDLC</span>
+          <span class="sub">Task workspace</span>
+        </div>
+      </div>
+
+      <div class="topbar__divider"></div>
+
+      <div class="topbar__health">
+        <div class="health-metric">
+          <span class="health-metric__label">System Status</span>
+          <span class="health-metric__value green" style="display:flex;align-items:center;gap:6px;">
+            <span class="status-dot live"></span> EQUILIBRIUM
+          </span>
+        </div>
+        <div class="health-metric">
+          <span class="health-metric__label">Active DAG Pipelines</span>
+          <span class="health-metric__value blue" id="topbar-pipelines">4 RUNNING</span>
+        </div>
+        <div class="health-metric">
+          <span class="health-metric__label">IDE Feedback SLA</span>
+          <span class="health-metric__value purple" id="topbar-latency">28.4s</span>
+        </div>
+        <div class="health-metric">
+          <span class="health-metric__label">Zero-Touch Rate</span>
+          <span class="health-metric__value amber" id="topbar-auto">87.2%</span>
+        </div>
+      </div>
+
+      <span class="stub-pill" title="Task requests are saved to this local development server.">
+        ● LOCAL TASKS · DEMO METRICS
+      </span>
+
+      <button class="btn btn--ghost btn--sm" id="btn-prototype-toggle" type="button">Show prototype dashboard</button>
+
+      <div class="nash-score-topbar" title="System-wide Nash Equilibrium Convergence Score">
+        <span class="nash-score-topbar__label">NASH EQ</span>
+        <span class="nash-score-topbar__value" id="topbar-nash">96.4%</span>
+      </div>
+
+      <div class="view-toggle" role="group" aria-label="Audience View Mode">
+        <button class="view-toggle__btn active" id="btn-view-eng">Engineer</button>
+        <button class="view-toggle__btn" id="btn-view-exec">Executive</button>
+      </div>
+    </header>
+
+    <!-- ─── App Body ───────────────────────────────────────────────────── -->
+    <div class="app-body">
+      <!-- Left Sidebar: Multi-Agent Swarm Roster -->
+      <aside class="sidebar">
+        <div class="sidebar__section-title">AI Swarm Roster (I_AI)</div>
+        <div id="sidebar-agent-roster"></div>
+
+        <div class="sidebar__section-title" style="margin-top:auto;">Human Oversight (I_Human)</div>
+        <div class="agent-card" style="margin-bottom:16px;border-color:rgba(244,63,94,0.28);">
+          <div class="agent-card__top">
+            <div class="agent-avatar">
+              <div class="agent-avatar__ring active" style="border-color:var(--rose);"></div>
+              <div class="agent-avatar__inner" style="background:linear-gradient(135deg,#F43F5E,#BE123C);">i6</div>
+            </div>
+            <div class="agent-info">
+              <div class="agent-info__name">Tech Leads &amp; POs</div>
+              <div class="agent-info__role">Intent θ &amp; Multi-Sig</div>
+            </div>
+            <span class="agent-status-badge active" style="background:var(--rose-a10);color:var(--rose);">GATING</span>
+          </div>
+          <div class="agent-card__task">Role inverted: intent + exception governance</div>
+        </div>
+      </aside>
+
+      <!-- Main Workspace -->
+      <main class="main-content">
+        <!-- Module Navigation Tabs -->
+        <nav class="module-tabs" aria-label="SDLC Platform Modules">
+          <button class="tab-btn active" data-tab="gameframe">
+            <span class="tab-icon">⬡</span> 1. Game-Frame (G_frame)
+          </button>
+          <button class="tab-btn" data-tab="swarm">
+            <span class="tab-icon">◈</span> 2. AI Swarm (i1–i5) <span class="tab-badge green">5 LIVE</span>
+          </button>
+          <button class="tab-btn" data-tab="dag">
+            <span class="tab-icon">⑂</span> 3. Parallel DAG <span class="tab-badge">4 TRACKS</span>
+          </button>
+          <button class="tab-btn" data-tab="policy">
+            <span class="tab-icon">🛡</span> 4. Policy-as-Code (OPA)
+          </button>
+          <button class="tab-btn" data-tab="hitl">
+            <span class="tab-icon">🔑</span> 5. Human-in-the-Loop <span class="tab-badge amber" id="badge-pending-approvals">2</span>
+          </button>
+          <button class="tab-btn" data-tab="observability">
+            <span class="tab-icon">◉</span> 6. Runtime &amp; Equilibrium
+          </button>
+        </nav>
+
+        <!-- ─── Module Panels ─────────────────────────────────────────── -->
+        <div class="module-panels">
+
+          <!-- MODULE 1: GAME-FRAME SETUP -->
+          <section class="module-panel active" data-panel="gameframe">
+            <div class="section-title">
+              <div>
+                <h2>Workspace</h2>
+                <span class="section-title__sub">Create a request and track its status.</span>
+              </div>
+              <a class="repo-shortcut" href="https://github.com/zcescala7/Ai-Native-SDLC-" target="_blank" rel="noopener noreferrer">
+                zcescala7/Ai-Native-SDLC- <span>↗</span>
+                <small>Public · main</small>
+              </a>
+            </div>
+
+            <!-- Executive KPI Summary Banner -->
+            <div class="exec-only">
+              <div class="grid-4">
+                <div class="kpi-card">
+                  <div class="kpi-card__accent-bar" style="background:var(--green);"></div>
+                  <span class="kpi-card__label">Nash Equilibrium Score</span>
+                  <span class="kpi-card__value" style="color:var(--green);" id="gf-nash-kpi">96.4%</span>
+                  <span class="kpi-card__delta up">▲ +14.2% vs manual SDLC</span>
+                </div>
+                <div class="kpi-card">
+                  <div class="kpi-card__accent-bar" style="background:var(--blue);"></div>
+                  <span class="kpi-card__label">Zero-Touch Promotion</span>
+                  <span class="kpi-card__value" style="color:var(--blue);" id="gf-auto-kpi">87.2%</span>
+                  <span class="kpi-card__delta up">▲ Autonomous low-risk releases</span>
+                </div>
+                <div class="kpi-card">
+                  <div class="kpi-card__accent-bar" style="background:var(--purple);"></div>
+                  <span class="kpi-card__label">Feedback Cycle Time</span>
+                  <span class="kpi-card__value" style="color:var(--purple);" id="gf-lat-kpi">28.4s</span>
+                  <span class="kpi-card__delta up">▼ 94% faster than sequential CI</span>
+                </div>
+                <div class="kpi-card">
+                  <div class="kpi-card__accent-bar" style="background:var(--amber);"></div>
+                  <span class="kpi-card__label">Policy Violations Leaked</span>
+                  <span class="kpi-card__value" style="color:var(--amber);">0</span>
+                  <span class="kpi-card__delta up">100% cryptographic gate coverage</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid-2 task-workspace-grid">
+              <!-- Stakeholder Intent (theta) Editor -->
+              <div class="card card--blue task-request-card">
+                <div class="card__header">
+                  <div>
+                    <div class="card__title">Task Request &amp; Constraints</div>
+                    <div class="card__subtitle">Saved to the local task queue; agent execution is not connected yet.</div>
+                  </div>
+                  <button class="btn btn--primary btn--sm" id="btn-apply-theta">Create task</button>
+                </div>
+
+                <div style="display:flex;flex-direction:column;gap:10px;">
+                  <details class="integration-connect" aria-live="polite">
+                    <summary class="integration-connect__summary">
+                      <span>Source control &amp; model providers</span>
+                      <span id="integration-connect-message">Checking setup…</span>
+                    </summary>
+                    <div class="integration-connect__providers">
+                      <div class="integration-provider" data-provider="github">
+                        <div><strong>GitHub</strong><small data-provider-status>Checking setup…</small></div>
+                        <button type="button" class="btn btn--ghost btn--xs" data-connect-provider="github">Connect</button>
+                      </div>
+                      <div class="integration-provider" data-provider="azure_devops">
+                        <div><strong>Azure DevOps</strong><small data-provider-status>Checking setup…</small></div>
+                        <button type="button" class="btn btn--ghost btn--xs" data-connect-provider="azure_devops">Connect</button>
+                      </div>
+                      <div class="integration-provider" data-provider="openrouter">
+                        <div><strong>OpenRouter</strong><small data-provider-status>Checking setup…</small></div>
+                        <button type="button" class="btn btn--ghost btn--xs" data-connect-provider="openrouter">Configure</button>
+                      </div>
+                    </div>
+                    <details class="integration-setup">
+                      <summary>Set up GitHub App</summary>
+                      <p class="integration-setup__help">Create the app in GitHub first. These values configure this local server; the private key itself stays in its file.</p>
+                      <form id="github-setup-form">
+                        <label for="github-app-slug">GitHub App URL slug</label>
+                        <input class="input-field" id="github-app-slug" name="app_slug" autocomplete="off" placeholder="my-sdlc-app" required />
+                        <label for="github-app-id">GitHub App ID</label>
+                        <input class="input-field" id="github-app-id" name="app_id" inputmode="numeric" autocomplete="off" placeholder="123456" required />
+                        <label for="github-private-key-path">Private key file path on this computer</label>
+                        <input class="input-field" id="github-private-key-path" name="private_key_path" autocomplete="off" placeholder="/Users/you/Downloads/my-sdlc-app.private-key.pem" required />
+                        <label for="github-callback-url">Setup URL to enter in GitHub App settings</label>
+                        <input class="input-field" id="github-callback-url" readonly value="http://localhost:8000/auth/github/callback" />
+                        <div class="integration-setup__actions">
+                          <a href="https://github.com/settings/apps/new" target="_blank" rel="noopener noreferrer">Create GitHub App ↗</a>
+                          <button class="btn btn--primary btn--sm" type="submit">Save local settings</button>
+                        </div>
+                        <p class="integration-setup__message" id="github-setup-message" aria-live="polite"></p>
+                      </form>
+                    </details>
+                  </details>
+                  <div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+                      <span class="form-label">Task description</span>
+                      <button type="button" class="btn btn--ghost btn--xs" id="btn-clear-theta">Clear</button>
+                    </div>
+                    <div class="repository-picker">
+                      <label for="task-repository">Repository</label>
+                      <select class="input-field" id="task-repository" disabled>
+                        <option value="">Connect GitHub to choose a repository</option>
+                      </select>
+                    </div>
+                    <textarea class="input-field" id="theta-intent-input" rows="2" placeholder="Enter business intent or requirements (e.g., multi-region billing with strict tenant isolation)..."></textarea>
+                    <div id="theta-parsed-summary" style="margin-top:5px;font-size:11px;font-family:var(--font-mono);color:var(--cyan);">
+                      Describe a task, then select Create task. This records a request; it does not dispatch an agent.
+                    </div>
+                  </div>
+
+                  <div class="form-row">
+                    <span class="form-label">SOC2 Type II Guardrails</span>
+                    <button class="toggle on" id="toggle-soc2" aria-label="Toggle SOC2"></button>
+                  </div>
+                  <div class="form-row">
+                    <span class="form-label">HIPAA PHI Encryption &amp; Audit</span>
+                    <button class="toggle on" id="toggle-hipaa" aria-label="Toggle HIPAA"></button>
+                  </div>
+                  <div class="form-row">
+                    <span class="form-label">GDPR Tenant Isolation &amp; Residency</span>
+                    <button class="toggle on" id="toggle-gdpr" aria-label="Toggle GDPR"></button>
+                  </div>
+
+                  <div class="form-row">
+                    <span class="form-label">Target Tech Stack Rules</span>
+                    <select class="input-field" id="theta-stack-select" style="width:230px;">
+                      <option value="TypeScript + Go + PostgreSQL + k8s">TypeScript + Go + PostgreSQL + k8s</option>
+                      <option value="Rust + gRPC + CockroachDB + Firecracker">Rust + gRPC + CockroachDB + Firecracker</option>
+                      <option value="Python + FastAPI + Kafka + EKS">Python + FastAPI + Kafka + EKS</option>
+                    </select>
+                  </div>
+
+                  <div class="form-row">
+                    <span class="form-label">Latency SLA Budget (<span id="gf-sla-display">45s SLA</span>)</span>
+                    <input type="range" class="slider-inline" id="theta-latency-slider" min="15" max="60" value="45" style="width:180px;" />
+                  </div>
+
+                  <div class="form-row">
+                    <span class="form-label">Diff Coverage Floor (<span id="gf-cov-display">85% min</span>)</span>
+                    <input type="range" class="slider-inline" id="theta-coverage-slider" min="70" max="98" value="85" style="width:180px;" />
+                  </div>
+
+                  <div class="task-queue" aria-live="polite">
+                    <div class="task-queue__heading">Saved task requests <span>LOCAL SQLITE</span></div>
+                    <p class="task-queue__message" id="task-queue-message">Loading saved requests…</p>
+                    <ul class="task-queue__list" id="task-queue-list"></ul>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Player Set (I) + Outcome Function f(S) -->
+              <div class="demo-outcome-panel" style="display:flex;flex-direction:column;gap:16px;">
+                <div class="card card--purple">
+                  <div class="card__header">
+                    <div>
+                      <div class="card__title">The Player Set (I = I_AI ∪ I_Human)</div>
+                      <div class="card__subtitle">Incentive-aligned swarm actors + strategic human oversight</div>
+                    </div>
+                    <span class="badge badge--purple" id="player-handoff-status">6 ACTORS</span>
+                  </div>
+
+                  <div class="hex-grid">
+                    <div class="hex-node active-hex" data-player="i1">
+                      <div class="hex-node__bg" style="background:linear-gradient(135deg,#2563EB,#1E40AF);"></div>
+                      <div class="hex-node__content">
+                        <span class="hex-node__icon">🏛</span>
+                        <span class="hex-node__id">i1</span>
+                        <span class="hex-node__name">Architect</span>
+                      </div>
+                    </div>
+                    <div class="hex-node" data-player="i2">
+                      <div class="hex-node__bg" style="background:linear-gradient(135deg,#7C3AED,#5B21B6);"></div>
+                      <div class="hex-node__content">
+                        <span class="hex-node__icon">⚡</span>
+                        <span class="hex-node__id">i2</span>
+                        <span class="hex-node__name">Coder</span>
+                      </div>
+                    </div>
+                    <div class="hex-node" data-player="i3">
+                      <div class="hex-node__bg" style="background:linear-gradient(135deg,#0891B2,#155E75);"></div>
+                      <div class="hex-node__content">
+                        <span class="hex-node__icon">🧪</span>
+                        <span class="hex-node__id">i3</span>
+                        <span class="hex-node__name">QA / Fuzz</span>
+                      </div>
+                    </div>
+                    <div class="hex-node" data-player="i4">
+                      <div class="hex-node__bg" style="background:linear-gradient(135deg,#D97706,#92400E);"></div>
+                      <div class="hex-node__content">
+                        <span class="hex-node__icon">🛡</span>
+                        <span class="hex-node__id">i4</span>
+                        <span class="hex-node__name">SecOps</span>
+                      </div>
+                    </div>
+                    <div class="hex-node" data-player="i5">
+                      <div class="hex-node__bg" style="background:linear-gradient(135deg,#059669,#065F46);"></div>
+                      <div class="hex-node__content">
+                        <span class="hex-node__icon">🛰</span>
+                        <span class="hex-node__id">i5</span>
+                        <span class="hex-node__name">SRE</span>
+                      </div>
+                    </div>
+                    <div class="hex-node" data-player="i6">
+                      <div class="hex-node__bg" style="background:linear-gradient(135deg,#E11D48,#9F1239);"></div>
+                      <div class="hex-node__content">
+                        <span class="hex-node__icon">♛</span>
+                        <span class="hex-node__id">i6</span>
+                        <span class="hex-node__name">Human Lead</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Strategy Space S & Outcome Function f -->
+                <div class="card card--green">
+                  <div class="card__header">
+                    <div>
+                      <div class="card__title">Strategy Profile Space (S) &amp; Outcome (f : S → O)</div>
+                      <div class="card__subtitle" id="gf-outcome-desc">All proposed strategy profiles satisfy θ constraints.</div>
+                    </div>
+                    <span class="badge badge--green" id="gf-outcome-badge">f(S) → NASH EQUILIBRIUM</span>
+                  </div>
+                  <div class="grid-2" style="margin-bottom:12px;">
+                    <div class="kpi-card" style="padding:12px;">
+                      <span class="kpi-card__label">Combinatorial Space |S|</span>
+                      <span class="kpi-card__value" style="font-size:24px;color:var(--blue);" id="gf-strategy-space">14,820</span>
+                    </div>
+                    <div class="kpi-card" style="padding:12px;">
+                      <span class="kpi-card__label">Dominant Strategy Path</span>
+                      <span class="kpi-card__value" style="font-size:16px;color:var(--green);margin-top:6px;">High-Quality / Secure</span>
+                    </div>
+                  </div>
+                  <div class="code-block eng-only">
+                    <div class="code-block__header">
+                      <div class="code-block__dots"><span></span><span></span><span></span></div>
+                      <span class="code-block__lang">compiled-theta.json</span>
+                    </div>
+                    <pre id="gf-theta-json"></pre>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- MODULE 2: MULTI-AGENT AI SWARM -->
+          <section class="module-panel" data-panel="swarm">
+            <div class="section-title">
+              <h2>Module 2: Multi-Agent AI Swarm &amp; Strategic Roles</h2>
+              <span class="section-title__sub">I_AI = {i1, i2, i3, i4, i5} ↔ i6</span>
+            </div>
+
+            <div class="card card--blue">
+              <div class="card__header">
+                <div>
+                  <div class="card__title">Live Swarm Collaboration Topology</div>
+                  <div class="card__subtitle">Real-time message &amp; contract handoffs across AST, code, test, policy &amp; SRE agents</div>
+                </div>
+                <span class="badge badge--cyan">AST + LSP + OPA BUS</span>
+              </div>
+              <canvas id="agent-collab-canvas" style="width:100%;height:190px;"></canvas>
+            </div>
+
+            <div class="grid-3" id="swarm-cards-grid"></div>
+          </section>
+
+          <!-- MODULE 3: PARALLEL EXECUTION DAG -->
+          <section class="module-panel" data-panel="dag">
+            <div class="section-title">
+              <h2>Module 3: Concurrent DAG Execution Engine</h2>
+              <span class="section-title__sub">Event-Driven Parallel Verification · Tracks A–D</span>
+            </div>
+
+            <div class="card card--purple scan-line-effect">
+              <div class="card__header">
+                <div>
+                  <div class="card__title">Parallel Execution Graph (DAG)</div>
+                  <div class="card__subtitle">Replaces sequential CI/CD bottlenecks with simultaneous multi-track verification</div>
+                </div>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <span class="badge badge--cyan" id="dag-ws-latency">WebSocket/SSE · 16ms</span>
+                  <button class="btn btn--primary btn--sm" id="btn-run-dag">▶ Trigger Parallel DAG Run</button>
+                </div>
+              </div>
+
+              <canvas id="dag-canvas" style="width:100%;height:250px;"></canvas>
+
+              <div class="gauge-wrap" style="margin-top:12px;">
+                <div class="gauge-label-row">
+                  <span class="gauge-label">Sub-Minute IDE Feedback SLA</span>
+                  <span class="gauge-value" style="color:var(--green);" id="dag-latency-val">26.4s / 45s SLA</span>
+                </div>
+                <div class="gauge-track">
+                  <div class="gauge-fill green" id="dag-latency-bar" style="width:58%;"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid-2" id="dag-track-bars"></div>
+
+            <div class="card eng-only">
+              <div class="card__header">
+                <div class="card__title">Concurrent Track Stream Output</div>
+                <span class="badge badge--muted">Firecracker MicroVM + OPA + Buf + Hypothesis</span>
+              </div>
+              <div class="log-stream log-stream--tall" id="dag-log-stream"></div>
+            </div>
+          </section>
+
+          <!-- MODULE 4: POLICY-AS-CODE (OPA) -->
+          <section class="module-panel" data-panel="policy">
+            <div class="section-title">
+              <h2>Module 4: Policy-as-Code (PaC) &amp; Governance Layer</h2>
+              <span class="section-title__sub">Open Policy Agent (OPA) · Rego Guardrails</span>
+            </div>
+
+            <!-- 4 Policy Gate Cards -->
+            <div class="grid-4">
+              <div class="policy-gate">
+                <div class="policy-gate__header">
+                  <span class="policy-gate__name">🔒 Tenant Isolation</span>
+                  <span class="policy-gate__result pass" id="gate-tenant-result">PASS</span>
+                </div>
+                <div style="font-size:11px;color:var(--text-secondary);" id="gate-tenant-detail">
+                  14/14 query ASTs contain bound tenant_id predicate
+                </div>
+              </div>
+
+              <div class="policy-gate">
+                <div class="policy-gate__header">
+                  <span class="policy-gate__name" id="gate-coverage-title">📊 Coverage Gate (≥85%)</span>
+                  <span class="policy-gate__result pass" id="gate-coverage-result">PASS</span>
+                </div>
+                <div style="font-size:11px;color:var(--text-secondary);" id="gate-coverage-detail">
+                  91.4% diff coverage
+                </div>
+                <div class="gauge-track">
+                  <div class="gauge-fill green" id="gate-coverage-bar" style="width:91.4%;"></div>
+                </div>
+              </div>
+
+              <div class="policy-gate">
+                <div class="policy-gate__header">
+                  <span class="policy-gate__name">🔑 Credential Guard</span>
+                  <span class="policy-gate__result pass" id="gate-secret-result">PASS</span>
+                </div>
+                <div style="font-size:11px;color:var(--text-secondary);" id="gate-secret-detail">
+                  0 exposed keys or tokens
+                </div>
+              </div>
+
+              <div class="policy-gate">
+                <div class="policy-gate__header">
+                  <span class="policy-gate__name">📉 Differential Baseline</span>
+                  <span class="policy-gate__result pass" id="gate-waiver-result">PASS</span>
+                </div>
+                <div style="font-size:11px;color:var(--text-secondary);" id="gate-waiver-detail">
+                  Ratchet OK: net -6 pts
+                </div>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <!-- Executive Governance Posture (Executive View) -->
+              <div class="card card--green exec-only">
+                <div class="card__header">
+                  <div>
+                    <div class="card__title">Executive Policy &amp; Compliance Posture</div>
+                    <div class="card__subtitle">Automated cryptographic gates replacing manual CAB sign-offs</div>
+                  </div>
+                  <span class="badge badge--green">100% ENFORCED</span>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:12px;">
+                  <div class="kpi-card" style="padding:14px;">
+                    <span class="kpi-card__label">Audit Readiness (SOC2 / HIPAA / GDPR)</span>
+                    <span class="kpi-card__value" style="font-size:26px;color:var(--green);">Continuous</span>
+                    <span class="kpi-card__delta up">Every commit cryptographically attested prior to merge</span>
+                  </div>
+                  <div class="kpi-card" style="padding:14px;">
+                    <span class="kpi-card__label">Legacy Technical Debt Burn-Down</span>
+                    <span class="kpi-card__value" style="font-size:26px;color:var(--cyan);">-18.4% / mo</span>
+                    <span class="kpi-card__delta up">Ratcheting waivers prevent brownfield regression</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Rego Editor & Interactive Evaluator -->
+              <div class="card eng-only">
+                <div class="card__header">
+                  <div>
+                    <div class="card__title">OPA Rego Policy Bundle</div>
+                    <div class="card__subtitle">Evaluated automatically on every AST &amp; diff submission</div>
+                  </div>
+                  <div class="pill-tabs" id="opa-rule-tabs"></div>
+                </div>
+
+                <div class="code-block" style="margin-bottom:14px;">
+                  <div class="code-block__header">
+                    <div class="code-block__dots"><span></span><span></span><span></span></div>
+                    <span class="code-block__lang" id="opa-rego-filename">tenant_isolation.rego</span>
+                  </div>
+                  <pre id="opa-rego-code"></pre>
+                </div>
+
+                <div style="display:flex;flex-direction:column;gap:8px;padding-top:8px;border-top:1px solid var(--border);">
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <span style="font-size:12px;font-weight:600;color:var(--text-primary);">Interactive Strategy Simulator</span>
+                    <button class="btn btn--primary btn--xs" id="btn-opa-evaluate">Evaluate Input S</button>
+                  </div>
+                  <div class="form-row">
+                    <span class="form-label">Query AST includes tenant_id scope</span>
+                    <button class="toggle on" id="opa-eval-tenant"></button>
+                  </div>
+                  <div class="form-row">
+                    <span class="form-label">New Diff Line Coverage (%)</span>
+                    <input type="number" class="input-field" id="opa-eval-coverage" min="0" max="100" step="0.5" style="width:90px;" />
+                  </div>
+                  <div class="form-row">
+                    <span class="form-label">Secret Regex Test Payload (try AKIAIOSFODNN7EXAMPLE)</span>
+                    <input type="text" class="input-field" id="opa-eval-secret" placeholder="Clean diff..." style="width:220px;" />
+                  </div>
+                  <div class="form-row">
+                    <span class="form-label">Brownfield Net Tech Debt Delta</span>
+                    <input type="number" class="input-field" id="opa-eval-debt" min="-50" max="50" style="width:90px;" />
+                  </div>
+                </div>
+              </div>
+
+              <!-- Decision Log + Ratcheting Tech Debt Ledger -->
+              <div style="display:flex;flex-direction:column;gap:16px;" class="col-span-1">
+                <div class="card">
+                  <div class="card__header">
+                    <div>
+                      <div class="card__title">OPA Decision Stream</div>
+                      <div class="card__subtitle">Sub-5ms cryptographic policy verdicts</div>
+                    </div>
+                    <span class="badge badge--green">LIVE OPA</span>
+                  </div>
+                  <div class="decision-log" id="opa-decision-log"></div>
+                </div>
+
+                <div class="card">
+                  <div class="card__header">
+                    <div>
+                      <div class="card__title">Ratcheting Technical Debt Ledger (Brownfield)</div>
+                      <div class="card__subtitle">Legacy waivers enforced to strictly ratchet downward</div>
+                    </div>
+                    <span class="badge badge--amber">RATCHET LOCK</span>
+                  </div>
+                  <div style="overflow-x:auto;">
+                    <table class="debt-table">
+                      <thead>
+                        <tr>
+                          <th>Waiver</th>
+                          <th>Legacy Module</th>
+                          <th>Owner</th>
+                          <th>Debt</th>
+                          <th>Ratchet</th>
+                          <th>Status</th>
+                          <th>TTL</th>
+                        </tr>
+                      </thead>
+                      <tbody id="debt-ledger-body"></tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- MODULE 5: HUMAN-IN-THE-LOOP -->
+          <section class="module-panel" data-panel="hitl">
+            <div class="section-title">
+              <h2>Module 5: Strategic Human-in-the-Loop Architecture</h2>
+              <span class="section-title__sub">Role Inversion · Tiered Multi-Sig · Emergency Override</span>
+            </div>
+
+            <!-- Tiered Autonomy Split -->
+            <div class="card card--blue">
+              <div class="card__header">
+                <div>
+                  <div class="card__title">Tiered Autonomy &amp; Promotion Governance</div>
+                  <div class="card__subtitle">Low-risk profiles promote zero-touch; core schema, auth &amp; public contract breaks require multi-sig</div>
+                </div>
+                <span class="badge badge--green" id="autonomy-auto-badge">87.2% ZERO-TOUCH</span>
+              </div>
+              <div class="grid-2">
+                <div class="gauge-wrap">
+                  <div class="gauge-label-row">
+                    <span class="gauge-label">Autonomous Promotion (Low-Risk Strategy Profiles)</span>
+                    <span class="gauge-value" style="color:var(--green);" id="autonomy-auto-pct">87.2%</span>
+                  </div>
+                  <div class="gauge-track">
+                    <div class="gauge-fill green" id="autonomy-auto-bar" style="width:87.2%;"></div>
+                  </div>
+                </div>
+                <div class="gauge-wrap">
+                  <div class="gauge-label-row">
+                    <span class="gauge-label">Multi-Sig Gated (Schema / Auth / Public Contract Breaks)</span>
+                    <span class="gauge-value" style="color:var(--amber);" id="autonomy-gated-pct">12.8%</span>
+                  </div>
+                  <div class="gauge-track">
+                    <div class="gauge-fill amber" id="autonomy-gated-bar" style="width:12.8%;"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <!-- Pending Multi-Sig Queue + Emergency Override -->
+              <div style="display:flex;flex-direction:column;gap:16px;">
+                <div class="card">
+                  <div class="card__header">
+                    <div>
+                      <div class="card__title">High-Risk Multi-Sig Queue (i6)</div>
+                      <div class="card__subtitle">Asynchronous 3-of-5 Ed25519 quorum authorization</div>
+                    </div>
+                    <span class="badge badge--amber">3-OF-5 QUORUM</span>
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:12px;" id="approval-queue-list"></div>
+                </div>
+
+                <div class="card card--red">
+                  <div class="card__header">
+                    <div>
+                      <div class="card__title" style="color:var(--red);">⚠ Emergency Override Protocol</div>
+                      <div class="card__subtitle">Bypass triggers automated post-incident audit, debt ticket &amp; i4/i5 review</div>
+                    </div>
+                    <button class="btn btn--danger btn--sm" id="btn-emergency-override">Initiate Override</button>
+                  </div>
+                  <div style="font-size:12px;color:var(--text-secondary);line-height:1.6;">
+                    Preserves the long-term Nash Equilibrium by automatically binding a 72-hour technical debt ratchet
+                    ticket and scheduling mandatory Rego &amp; SRE verification immediately after mitigation.
+                  </div>
+                </div>
+              </div>
+
+              <!-- Immutable Audit Trail -->
+              <div class="card">
+                <div class="card__header">
+                  <div>
+                    <div class="card__title">Immutable Cryptographic Audit Trail</div>
+                    <div class="card__subtitle">Signed human decisions, autonomous promotions &amp; post-incident reviews</div>
+                  </div>
+                  <span class="badge badge--purple">APPEND-ONLY</span>
+                </div>
+                <div class="timeline" id="audit-trail-timeline"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- MODULE 6: RUNTIME OBSERVABILITY & CLOSED-LOOP EQUILIBRIUM -->
+          <section class="module-panel" data-panel="observability">
+            <div class="section-title">
+              <h2>Module 6: Runtime Observability &amp; Closed-Loop Equilibrium</h2>
+              <span class="section-title__sub">Progressive Canaries · Circuit Breakers · Self-Correcting Loop</span>
+            </div>
+
+            <!-- Canary Control + Circuit Breaker + Nash Score -->
+            <div class="grid-3">
+              <div class="card card--green">
+                <div class="card__header">
+                  <div>
+                    <div class="card__title">Progressive Canary Rollout</div>
+                    <div class="card__subtitle">Supervised by SRE Agent (i5)</div>
+                  </div>
+                  <button class="btn btn--danger btn--xs" id="btn-canary-rollback">↺ Rollback</button>
+                </div>
+                <div class="canary-slider-wrap" style="margin:12px 0;">
+                  <input type="range" id="canary-slider" min="0" max="100" value="20" />
+                </div>
+                <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:12px;">
+                  <span>Canary (v4): <strong style="color:var(--green);" id="canary-weight-label">20%</strong></span>
+                  <span>Stable (v3): <strong style="color:var(--text-secondary);" id="stable-weight-label">80%</strong></span>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card__header">
+                  <div>
+                    <div class="card__title">Automated Circuit Breaker</div>
+                    <div class="card__subtitle">Zero-downtime anomaly isolation</div>
+                  </div>
+                  <span class="badge badge--green" id="cb-state-badge">CLOSED</span>
+                </div>
+                <div style="display:flex;justify-content:space-around;align-items:center;margin:8px 0;">
+                  <div class="circuit-state">
+                    <div class="circuit-state__orb closed" id="cb-closed-orb" style="width:44px;height:44px;font-size:14px;">✓</div>
+                    <button class="btn btn--ghost btn--xs" id="btn-cb-closed">Closed</button>
+                  </div>
+                  <div class="circuit-state">
+                    <div class="circuit-state__orb halfopen" id="cb-halfopen-orb" style="width:44px;height:44px;font-size:14px;">◐</div>
+                    <button class="btn btn--ghost btn--xs" id="btn-cb-halfopen">Half-Open</button>
+                  </div>
+                  <div class="circuit-state">
+                    <div class="circuit-state__orb open" id="cb-open-orb" style="width:44px;height:44px;font-size:14px;">✕</div>
+                    <button class="btn btn--ghost btn--xs" id="btn-cb-open">Open</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="kpi-card card--glow-green">
+                <div class="kpi-card__accent-bar" style="background:var(--green);"></div>
+                <span class="kpi-card__label">Platform Nash Equilibrium</span>
+                <span class="kpi-card__value" style="color:var(--green);" id="obs-nash-score">96.4%</span>
+                <span class="kpi-card__delta up">Closed-loop policy convergence active</span>
+              </div>
+            </div>
+
+            <!-- 4 Live Telemetry Charts -->
+            <div class="grid-4">
+              <div class="card">
+                <div class="card__header" style="margin-bottom:8px;">
+                  <span class="card__title">Error Rate</span>
+                  <span class="health-metric__value" style="color:var(--red);" id="val-error-rate">0.08%</span>
+                </div>
+                <div class="metric-chart-wrap">
+                  <canvas id="chart-error-rate" style="height:105px;"></canvas>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card__header" style="margin-bottom:8px;">
+                  <span class="card__title">p99 Latency</span>
+                  <span class="health-metric__value" style="color:var(--blue);" id="val-p99-latency">42ms</span>
+                </div>
+                <div class="metric-chart-wrap">
+                  <canvas id="chart-p99-latency" style="height:105px;"></canvas>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card__header" style="margin-bottom:8px;">
+                  <span class="card__title">Throughput</span>
+                  <span class="health-metric__value" style="color:var(--green);" id="val-throughput">4800 rps</span>
+                </div>
+                <div class="metric-chart-wrap">
+                  <canvas id="chart-throughput" style="height:105px;"></canvas>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card__header" style="margin-bottom:8px;">
+                  <span class="card__title">CPU / Mem Saturation</span>
+                  <span class="health-metric__value" style="color:var(--amber);" id="val-saturation">38%</span>
+                </div>
+                <div class="metric-chart-wrap">
+                  <canvas id="chart-saturation" style="height:105px;"></canvas>
+                </div>
+              </div>
+            </div>
+
+            <!-- Self-Correcting Feedback Loop -->
+            <div class="card card--purple">
+              <div class="card__header">
+                <div>
+                  <div class="card__title">Self-Correcting Closed-Loop Synthesis</div>
+                  <div class="card__subtitle">Production incidents automatically synthesize new OPA Rego rules &amp; regression test suites</div>
+                </div>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <span class="badge badge--green" id="loop-status-badge">EQUILIBRIUM HEALTHY</span>
+                  <button class="btn btn--primary btn--sm" id="btn-simulate-incident">⚡ Simulate Production Incident</button>
+                </div>
+              </div>
+
+              <div class="loop-diagram" style="margin:12px 0;">
+                <div class="loop-node">
+                  <span class="loop-node__icon">📡</span>
+                  <span class="loop-node__label">1. Anomaly Telemetry</span>
+                </div>
+                <span class="loop-arrow">→</span>
+                <div class="loop-node">
+                  <span class="loop-node__icon">🛡</span>
+                  <span class="loop-node__label">2. i5 Rollback (0ms)</span>
+                </div>
+                <span class="loop-arrow">→</span>
+                <div class="loop-node">
+                  <span class="loop-node__icon">📜</span>
+                  <span class="loop-node__label">3. i4 New Rego Rule</span>
+                </div>
+                <span class="loop-arrow">→</span>
+                <div class="loop-node">
+                  <span class="loop-node__icon">🧪</span>
+                  <span class="loop-node__label">4. i3 Regression Test</span>
+                </div>
+                <span class="loop-arrow">→</span>
+                <div class="loop-node" style="border-color:rgba(16,185,129,0.4);">
+                  <span class="loop-node__icon">⚖</span>
+                  <span class="loop-node__label">5. Equilibrium Locked</span>
+                </div>
+              </div>
+
+              <div class="log-stream eng-only" id="loop-incident-log" style="margin-top:10px;">
+                <div class="log-line">
+                  <span class="log-line__time">12:30:00</span>
+                  <span class="log-line__msg system">Closed-loop telemetry listener armed. Click "Simulate Production Incident" to watch auto-synthesis.</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- ─── Multi-Sig Authorization Modal ──────────────────────────────── -->
+  <div class="modal-backdrop" id="multisig-modal">
+    <div class="modal">
+      <div class="modal__header">
+        <div>
+          <h3 style="font-size:16px;font-weight:700;" id="multisig-title">Multi-Sig Authorization</h3>
+          <p style="font-size:12px;color:var(--text-muted);margin-top:2px;" id="multisig-meta"></p>
+        </div>
+        <button class="btn btn--ghost btn--xs" id="btn-multisig-close">✕</button>
+      </div>
+      <div class="modal__body">
+        <div class="gauge-wrap" style="margin-bottom:16px;">
+          <div class="gauge-label-row">
+            <span class="gauge-label" id="multisig-progress-text">0 of 3 Required Signatures</span>
+            <span class="badge badge--purple">Ed25519 Vault KMS</span>
+          </div>
+          <div class="gauge-track">
+            <div class="gauge-fill green" id="multisig-progress-bar" style="width:0%;"></div>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;" id="multisig-signers-list"></div>
+      </div>
+      <div class="modal__footer">
+        <button class="btn btn--primary btn--sm" id="btn-multisig-commit" disabled>Commit &amp; Promote Strategy Profile</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── Emergency Override Modal ───────────────────────────────────── -->
+  <div class="modal-backdrop" id="override-modal">
+    <div class="modal" style="border-color:rgba(239,68,68,0.45);">
+      <div class="modal__header">
+        <div>
+          <h3 style="font-size:16px;font-weight:700;color:var(--red);">⚠ Execute Emergency Override Protocol</h3>
+          <p style="font-size:12px;color:var(--text-muted);margin-top:2px;">Requires cryptographic justification; triggers post-incident i4/i5 audit</p>
+        </div>
+      </div>
+      <div class="modal__body" style="display:flex;flex-direction:column;gap:12px;">
+        <div style="font-size:12px;color:var(--text-secondary);background:var(--red-a10);border:1px solid rgba(239,68,68,0.25);padding:12px;border-radius:var(--r-md);">
+          Executing an emergency bypass immediately issues a 30-minute scoped Vault bypass token, logs an immutable
+          audit entry, opens a ratcheting 72h Technical Debt ticket, and assigns SecOps (i4) + SRE (i5) review.
+        </div>
+        <div>
+          <div class="form-label" style="margin-bottom:6px;">Incident / Override Justification</div>
+          <input type="text" class="input-field" id="override-reason-input" placeholder="e.g., SEV-1 payment gateway cert hotfix" />
+        </div>
+      </div>
+      <div class="modal__footer">
+        <button class="btn btn--ghost btn--sm" id="btn-override-cancel">Cancel</button>
+        <button class="btn btn--danger btn--sm" id="btn-override-confirm">Sign &amp; Execute Bypass</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container"></div>
+
+  <!-- Integration Stubs (Swap with live API clients when deploying) -->
+  <script defer src="js/stubs/opa.js"></script>
+  <script defer src="js/stubs/github.js"></script>
+  <script defer src="js/stubs/prometheus.js"></script>
+  <script defer src="js/stubs/vault.js"></script>
+  <script defer src="js/stubs/k8s.js"></script>
+  <script defer src="js/stubs/notifications.js"></script>
+
+  <!-- Core Application Modules -->
+  <script defer src="js/integrations.js"></script>
+  <script defer src="js/tasks.js"></script>
+  <script defer src="js/simulation.js"></script>
+  <script defer src="js/agents.js"></script>
+  <script defer src="js/dag.js"></script>
+  <script defer src="js/policy.js"></script>
+  <script defer src="js/auth.js"></script>
+  <script defer src="js/charts.js"></script>
+  <script defer src="js/main.js"></script>
+</body>
+</html>
