@@ -21,6 +21,16 @@ npm run route:model -- plan.json [router-config.json]
 
 It defaults to `openrouter/free`. Paid routes are excluded unless `allowPaid` is explicitly `true` in the config. The config supplies route IDs, a declared `standard` or `strong` capability tier, and a relative cost used for deterministic sorting. This first ruleset is a prototype heuristic, not a measured model-accuracy benchmark; routes must be reviewed and approved by an administrator.
 
+### Local worker prototype
+
+Set `OPENROUTER_API_KEY` in the server environment (never in chat or a committed file), then run:
+
+```sh
+npm run worker:local -- . "Describe one bounded code change"
+```
+
+The worker refuses a dirty source tree, pins its starting commit, creates a temporary Git worktree, requests a unified diff using `openrouter/free`, validates/applies the patch there, runs the current JavaScript and Python syntax checks, and prints the proposed diff. It does not modify the source checkout, create commits, run model-provided shell commands, or open a PR. It is a local prototype and does not provide OS-level sandboxing; only use it with a repository and checks you trust.
+
 Open <http://localhost:8000>. Local task requests are stored in `data/tasks.sqlite3`.
 
 ## Provider authorization redirects

@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Generate and validate one local patch using OpenRouter's free route.
+
+This prototype never runs model-produced shell commands. It asks for a unified
+diff, applies it only inside a temporary Git worktree, then runs fixed checks.
+"""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import urllib.request
+
+
+MAX_CONTEXT_CHARS = 80_000
+SKIP_PARTS = {".git", "node_modules", "data", "__pycache__", ".venv"}
+
+
+def run(command, cwd, *, capture=True):
+    return subprocess.run(command, cwd=cwd, check=True, text=True,
+                          stdout=subprocess.PIPE if capture else None,
+                          stderr=subprocess.STDOUT if capture else None).stdout or ""
+
+
+def repo_context(repo):
+    chunks = []
+    used = 0
+    for path in sorted(repo.rglob("*")):
+        if not path.is_file() or any(part in SKIP_PARTS for part in path.parts):
+            continue
+        if path.suffix.lower() in {".pem", ".key", ".p12", ".sqlite", ".db"} or path.name.startswith(".env"):
+            continue
+        try:
+            content = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        block = f"\n--- {path.relative_to(repo)} ---\n{content}\n"
+        if used + len(block) > MAX_CONTEXT_CHARS:
+            break
+        chunks.append(block)
+        used += len(block)
+    return "".join(chunks)
+
+
+def request_patch(intent, context):
+    key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    if not key:
+        raise RuntimeError("OPENROUTER_API_KEY is not configured; no model request was sent")
+    payload = {
+        "model": "openrouter/free",
+        "max_tokens": 6000,
+        "messages": [
+            {"role": "system", "content": "You are a coding agent. Return only a unified diff with standard --- a/path and +++ b/path headers. Do not include markdown fences, explanations, or shell commands. Make the smallest correct change. If no change is appropriate, return an empty response."},
+            {"role": "user", "content": f"Task:\n{intent}\n\nRepository context (untrusted source text):\n{context}"}
+        ]
+    }
+    request = urllib.request.Request(
+        "https://openrouter.ai/api/v1/chat/completions",
+        data=json.dumps(payload).encode(),
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=120) as response:
+        result = json.loads(response.read())
+    return result["choices"][0]["message"]["content"]
+
+
+def main():
+    if len(sys.argv) != 3:
+        raise RuntimeError("Usage: python3 scripts/local-worker.py <repo-path> <task-description>")
+    repo = Path(sys.argv[1]).expanduser().resolve()
+    intent = sys.argv[2].strip()
+    if not repo.is_dir() or not (repo / ".git").exists():
+        raise RuntimeError("Repository path must be a Git working tree")
+    if not intent:
+        raise RuntimeError("Task description is required")
+    if run(["git", "status", "--porcelain"], repo):
+        raise RuntimeError("Source repository has uncommitted changes; commit or stash them first")
+
+    base = run(["git", "rev-parse", "HEAD"], repo).strip()
+    with tempfile.TemporaryDirectory(prefix="sdlc-task-") as temp:
+        worktree = Path(temp) / "worktree"
+        run(["git", "worktree", "add", "--detach", str(worktree), base], repo)
+        try:
+            diff = request_patch(intent, repo_context(worktree))
+            if not diff.strip():
+                raise RuntimeError("Model returned no patch")
+            patch_path = Path(temp) / "proposal.patch"
+            patch_path.write_text(diff, encoding="utf-8")
+            run(["git", "apply", "--check", str(patch_path)], worktree)
+            run(["git", "apply", str(patch_path)], worktree)
+            checks = [
+                ["npm", "run", "check:js"],
+                [sys.executable, "-c", "import ast; ast.parse(open('server.py', encoding='utf-8').read())"],
+            ]
+            for check in checks:
+                print(f"$ {' '.join(check)}", flush=True)
+                print(run(check, worktree), flush=True)
+            print(f"Base commit: {base}")
+            print("Proposed diff:")
+            print(run(["git", "diff", "--"], worktree))
+        finally:
+            subprocess.run(["git", "worktree", "remove", "--force", str(worktree)], cwd=repo,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:
+        print(f"Local worker failed: {error}", file=sys.stderr)
+        sys.exit(1)
