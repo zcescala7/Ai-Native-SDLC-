@@ -27,7 +27,10 @@
 
     tasks.slice(0, 5).forEach((task) => {
       const item = document.createElement('li');
-      item.className = 'task-queue__item';
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'task-queue__open';
+      open.setAttribute('aria-label', `Inspect task ${task.id}`);
 
       const details = document.createElement('div');
       details.className = 'task-queue__details';
@@ -44,9 +47,41 @@
       const status = document.createElement('span');
       status.className = 'task-queue__status';
       status.textContent = task.status;
-      item.append(details, status);
+      open.append(details, status);
+      open.addEventListener('click', () => showTask(task.id));
+      item.appendChild(open);
       list.appendChild(item);
     });
+  }
+
+  async function showTask(taskId) {
+    const panel = document.getElementById('task-detail');
+    const status = document.getElementById('task-detail-status');
+    const artifact = document.getElementById('task-detail-artifact');
+    const eventsList = document.getElementById('task-detail-events');
+    if (!panel || !status || !artifact || !eventsList) return;
+    panel.hidden = false;
+    status.textContent = 'Loading task evidence…';
+    artifact.textContent = '';
+    eventsList.replaceChildren();
+    try {
+      const response = await fetch(`/api/tasks/${encodeURIComponent(taskId)}`);
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || `Task request returned HTTP ${response.status}`);
+      status.textContent = `${result.task.status} · ${result.task.intent}`;
+      (result.events || []).forEach((event) => {
+        const row = document.createElement('li');
+        row.textContent = `${event.created_at} · ${event.type}`;
+        eventsList.appendChild(row);
+      });
+      const artifactResponse = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/artifact`);
+      const artifactResult = await artifactResponse.json();
+      artifact.textContent = artifactResponse.ok
+        ? artifactResult.artifact
+        : `Evidence is not available yet: ${artifactResult.error || 'artifact pending'}`;
+    } catch (error) {
+      status.textContent = `Could not load task: ${error.message}`;
+    }
   }
 
   async function refresh() {
@@ -100,5 +135,10 @@
       setMessage(`Task service unavailable: ${error.message}. Start the app with python3 server.py.`, 'error');
     });
     window.setInterval(() => refresh().catch(() => {}), 3000);
+    const close = document.getElementById('task-detail-close');
+    if (close) close.addEventListener('click', () => {
+      const panel = document.getElementById('task-detail');
+      if (panel) panel.hidden = true;
+    });
   });
 })(window);

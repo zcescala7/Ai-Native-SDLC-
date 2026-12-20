@@ -339,6 +339,15 @@
                     <div class="task-queue__heading">Saved task requests <span>LOCAL SQLITE</span></div>
                     <p class="task-queue__message" id="task-queue-message">Loading saved requests…</p>
                     <ul class="task-queue__list" id="task-queue-list"></ul>
+                    <section class="task-detail" id="task-detail" hidden aria-live="polite">
+                      <div class="task-detail__header">
+                        <strong id="task-detail-title">Task evidence</strong>
+                        <button type="button" class="btn btn--ghost btn--xs" id="task-detail-close">Close</button>
+                      </div>
+                      <p id="task-detail-status"></p>
+                      <pre id="task-detail-artifact">Select a task to inspect its recorded plan, route, diff, and checks.</pre>
+                      <ol id="task-detail-events"></ol>
+                    </section>
                   </div>
                 </div>
               </div>

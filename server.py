@@ -517,7 +517,8 @@ class Handler(SimpleHTTPRequestHandler):
             return
 
         if path.startswith("/api/tasks/"):
-            task_id = path.removeprefix("/api/tasks/")
+            task_path = path.removeprefix("/api/tasks/")
+            task_id, separator, resource = task_path.partition("/")
             with closing(connect_db()) as connection:
                 task = connection.execute(
                     "SELECT id, status, intent, configuration_json, created_at FROM tasks WHERE id = ?",
@@ -529,6 +530,17 @@ class Handler(SimpleHTTPRequestHandler):
                 ).fetchall()
             if not task:
                 self.send_json(404, {"error": "Task not found"})
+                return
+            if separator:
+                if resource != "artifact":
+                    self.send_json(404, {"error": "Task resource not found"})
+                    return
+                artifact_path = ROOT / "data" / "task-artifacts" / f"{task_id}.log"
+                if not artifact_path.is_file():
+                    self.send_json(404, {"error": "Task artifact not ready"})
+                    return
+                artifact = artifact_path.read_text(encoding="utf-8")
+                self.send_json(200, {"artifact": artifact})
                 return
             self.send_json(200, {
                 "task": serialize_task(task),
