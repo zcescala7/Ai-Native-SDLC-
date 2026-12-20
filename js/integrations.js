@@ -47,8 +47,8 @@
       ? 'Entra app set up · sign-in available'
       : 'Not connected · Entra app setup required';
     if (router) router.textContent = state.model.configured
-      ? 'API key present · inference not implemented'
-      : 'No key set · free route planned';
+      ? 'API key present · local worker can route model requests'
+      : 'No key set · model-backed work unavailable';
 
     const message = document.getElementById('integration-connect-message');
     if (message) message.textContent = githubConnection
@@ -67,7 +67,7 @@
         const provider = button.getAttribute('data-connect-provider');
         const message = document.getElementById('integration-connect-message');
         if (provider === 'openrouter') {
-          if (message) message.textContent = 'OpenRouter is not an interactive login here. Model access uses a server-side API key; openrouter/free is planned as the default route.';
+          if (message) message.textContent = 'OpenRouter uses the server-side API key; model selection is handled by the local task router.';
           return;
         }
         button.disabled = true;

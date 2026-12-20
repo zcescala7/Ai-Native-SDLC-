@@ -1,4 +1,4 @@
-/** Local, durable task intake. An accepted task is queued; no worker is attached yet. */
+/** Local, durable task intake and task evidence controls. */
 (function (global) {
   'use strict';
 

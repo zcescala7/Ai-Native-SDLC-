@@ -87,7 +87,7 @@
 
   <div id="app">
     <div class="prototype-truth-banner" role="note">
-      <strong>Prototype demo:</strong> task requests are saved locally. Agent activity, checks, policy outcomes, runtime metrics, and approval indicators shown elsewhere are simulated; agent execution and pull request creation are not implemented.
+      <strong>Prototype demo:</strong> tasks run in a local worktree and produce reviewable patches with configured checks and approval gates. Legacy dashboard activity, policy, and runtime metrics are simulated. GitHub pull request creation requires the GitHub App to have repository access.
     </div>
     <!-- ─── Topbar ─────────────────────────────────────────────────────── -->
     <header class="topbar">
@@ -241,7 +241,7 @@
                 <div class="card__header">
                   <div>
                     <div class="card__title">Task Request &amp; Constraints</div>
-                    <div class="card__subtitle">Saved to the local task queue; agent execution is not connected yet.</div>
+                    <div class="card__subtitle">Runs locally in a worktree; review the patch and checks before opening a pull request.</div>
                   </div>
                   <button class="btn btn--primary btn--sm" id="btn-apply-theta">Create task</button>
                 </div>
