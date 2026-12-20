@@ -44,6 +44,7 @@ Alternatively, provide `GITHUB_APP_SLUG`, `GITHUB_APP_ID`, and `GITHUB_APP_PRIVA
 ### GitHub
 
 - Register a GitHub App and set `GITHUB_APP_SLUG` to its URL slug, `GITHUB_APP_ID` to its numeric App ID, and `GITHUB_APP_PRIVATE_KEY_PATH` to the downloaded private key file.
+- For PR creation, grant repository permissions **Contents: Read and write** and **Pull requests: Read and write**, then install/update the App for the target repository. The current App installation has `Contents: read` only, which is insufficient to push a branch or create a PR.
 - Set the App's **Setup URL** to `http://localhost:8000/auth/github/callback` so GitHub can return the installation selection and state.
 - Configure only the repository permissions and webhook events the product needs.
 - Restrict the private key file to the current user (`chmod 600 /path/to/private-key.pem`).

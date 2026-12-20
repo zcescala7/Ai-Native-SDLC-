@@ -118,7 +118,7 @@ For an MVP that does not have repository-creation permissions, step 3 can requir
 ### 7.5 Repository integration
 
 - Support GitHub first (subject to customer validation): ask the user to install/authorize a GitHub App, then read repository metadata and contents needed for the task, create a task branch, push the proposed commit, open a draft or normal PR, and consume relevant webhook events.
-- Request the minimum GitHub App permissions necessary; document permissions at installation and provide disconnect/revocation handling.
+- Request the minimum GitHub App permissions necessary; document permissions at installation and provide disconnect/revocation handling. PR creation requires repository contents read/write and pull requests read/write.
 - For Azure DevOps, ask the user to sign in and consent through Microsoft Entra ID, then request only the delegated Azure DevOps permissions needed for configured organizations and projects. Do not build on the retired Azure DevOps OAuth registration flow.
 - Keep provider status distinct: `not configured`, `authorization required`, `connected`, `revoked`, and `error`. Merely opening a provider login page must never imply that the product is connected.
 - Detect stale base branches and report whether checks need to be rerun after a rebase or update.
