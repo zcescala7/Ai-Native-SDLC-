@@ -11,6 +11,16 @@ npm start
 
 Run the browser JavaScript syntax checks with `npm run check:js`.
 
+### Deterministic model routing prototype
+
+The local router classifies a JSON plan with fixed rules and emits a route decision without making a model call:
+
+```sh
+npm run route:model -- plan.json [router-config.json]
+```
+
+It defaults to `openrouter/free`. Paid routes are excluded unless `allowPaid` is explicitly `true` in the config. The config supplies route IDs, a declared `standard` or `strong` capability tier, and a relative cost used for deterministic sorting. This first ruleset is a prototype heuristic, not a measured model-accuracy benchmark; routes must be reviewed and approved by an administrator.
+
 Open <http://localhost:8000>. Local task requests are stored in `data/tasks.sqlite3`.
 
 ## Provider authorization redirects

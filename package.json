@@ -5,6 +5,7 @@
   "description": "AI Native SDLC browser prototype and local Python API server",
   "scripts": {
     "start": "python3 server.py",
+    "route:model": "node scripts/model-router.js",
     "check:js": "node --check js/integrations.js && node --check js/tasks.js && node --check js/simulation.js && node --check js/agents.js && node --check js/dag.js && node --check js/policy.js && node --check js/auth.js && node --check js/charts.js && node --check js/main.js && node --check js/stubs/opa.js && node --check js/stubs/github.js && node --check js/stubs/prometheus.js && node --check js/stubs/vault.js && node --check js/stubs/k8s.js && node --check js/stubs/notifications.js"
   }
 }
