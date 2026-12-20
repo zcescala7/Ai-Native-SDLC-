@@ -660,7 +660,7 @@ class Handler(SimpleHTTPRequestHandler):
                 "configuration": configuration,
                 "created_at": created_at,
             },
-            "message": "Saved locally. No agent runner is connected yet.",
+            "message": "Saved locally. The local worker has started.",
         })
         threading.Thread(target=run_local_task, args=(task_id, intent), daemon=True).start()
 
