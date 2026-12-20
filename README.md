@@ -9,7 +9,7 @@ python3 -m pip install -r requirements.txt
 npm start
 ```
 
-Run the browser JavaScript syntax checks with `npm run check:js`.
+Run the browser JavaScript syntax checks with `npm run check:js` and the Python syntax checks with `npm run check:python`.
 
 ### Deterministic model routing prototype
 

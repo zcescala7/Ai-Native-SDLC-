@@ -192,7 +192,7 @@ def main():
             print("Generated diff:\n" + diff, flush=True)
             checks = [
                 ["npm", "run", "check:js"],
-                [sys.executable, "-c", "import ast; ast.parse(open('server.py', encoding='utf-8').read())"],
+                ["npm", "run", "check:python"],
             ]
             for check in checks:
                 print(f"$ {' '.join(check)}", flush=True)
