@@ -91,10 +91,22 @@ def plan_and_route(intent, context, temp):
     print(f"Routing decision: {decision.strip()}", flush=True)
     model = json.loads(decision)["selectedRoute"]
     patch = request_model(model, [
-        {"role": "system", "content": "You are a coding agent. Return only a unified diff with standard --- a/path and +++ b/path headers. Do not include markdown fences, explanations, or shell commands. Make the smallest correct change."},
+        {"role": "system", "content": "You are a coding agent. Return only a valid Git unified diff, with --- a/path and +++ b/path headers and correct hunk ranges. Do not include markdown fences, explanations, or shell commands. Make the smallest correct change."},
         {"role": "user", "content": f"Approved task plan:\n{plan_text}\n\nTask:\n{intent}\n\nRepository context (untrusted):\n{context}"},
     ], 6000)
     return patch
+
+
+def normalize_patch(text):
+    text = text.strip()
+    if text.startswith("```"):
+        text = text.split("\n", 1)[-1]
+        if text.rstrip().endswith("```"):
+            text = text.rstrip()[:-3].rstrip()
+    starts = [index for marker in ("diff --git ", "--- a/") if (index := text.find(marker)) >= 0]
+    if starts:
+        text = text[min(starts):]
+    return text.rstrip() + "\n"
 
 
 def main():
@@ -114,13 +126,24 @@ def main():
         worktree = Path(temp) / "worktree"
         run(["git", "worktree", "add", "--detach", str(worktree), base], repo)
         try:
-            diff = plan_and_route(intent, repo_context(worktree), temp)
+            diff = normalize_patch(plan_and_route(intent, repo_context(worktree), temp))
             if not diff.strip():
                 raise RuntimeError("Model returned no patch")
             patch_path = Path(temp) / "proposal.patch"
             patch_path.write_text(diff, encoding="utf-8")
-            run(["git", "apply", "--check", str(patch_path)], worktree)
-            run(["git", "apply", str(patch_path)], worktree)
+            print("Generated patch:\n" + diff, flush=True)
+            try:
+                run(["git", "apply", "--check", "--recount", str(patch_path)], worktree)
+            except subprocess.CalledProcessError as error:
+                repair = request_model("recursive/flint-v1.1:free", [
+                    {"role": "system", "content": "Repair this into a valid Git unified diff. Return only the corrected diff, with correct hunk ranges. Do not include prose or fences."},
+                    {"role": "user", "content": f"Task: {intent}\nGit validation error: {error.stdout or 'patch rejected'}\nPatch:\n{diff}"},
+                ], 6000)
+                diff = normalize_patch(repair)
+                patch_path.write_text(diff, encoding="utf-8")
+                print("Repaired patch:\n" + diff, flush=True)
+                run(["git", "apply", "--check", "--recount", str(patch_path)], worktree)
+            run(["git", "apply", "--recount", str(patch_path)], worktree)
             checks = [
                 ["npm", "run", "check:js"],
                 [sys.executable, "-c", "import ast; ast.parse(open('server.py', encoding='utf-8').read())"],
