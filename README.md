@@ -49,7 +49,7 @@ Alternatively, provide `GITHUB_APP_SLUG`, `GITHUB_APP_ID`, and `GITHUB_APP_PRIVA
 - Configure only the repository permissions and webhook events the product needs.
 - Restrict the private key file to the current user (`chmod 600 /path/to/private-key.pem`).
 
-The server validates the returned, short-lived state, exchanges the installation for a short-lived API token, verifies the installation, and lists its accessible repositories. The short-lived token is held in memory only; the local database stores the installation ID and repository metadata. The current prototype supports one local workspace/installation.
+The server validates the returned, short-lived state, exchanges the installation for a short-lived API token, verifies the installation, and lists its accessible repositories. If the App's permissions or installed repository access change later, open **Source control & model providers → Set up GitHub App** and click **Reconnect** to refresh the installation's repository list without repeating setup. The short-lived token is held in memory only; the local database stores the installation ID and repository metadata. The current prototype supports one local workspace/installation.
 
 ### Azure DevOps
 
