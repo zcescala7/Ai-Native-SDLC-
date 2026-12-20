@@ -31,6 +31,8 @@ npm run worker:local -- . "Describe one bounded code change"
 
 The worker refuses a dirty source tree, pins its starting commit, creates a temporary Git worktree, asks `openrouter/free` for a concise plan, applies the deterministic router to that plan, then asks the selected route for a unified diff. It validates/applies the patch in the worktree, runs the current JavaScript and Python syntax checks, and prints the proposed diff. It does not modify the source checkout, create commits, run model-provided shell commands, or open a PR. The app task endpoint starts this worker and persists `running`, `ready_for_review`, or `failed` state with an output log; the UI polls for status. It is a local prototype and does not provide OS-level sandboxing; only use it with a repository and checks you trust.
 
+The local server loads simple `KEY=VALUE` entries from `.env` at startup, without overriding variables already set in the process environment. Add `OPENROUTER_API_KEY=...` to `.env` and restart the server to enable model calls. `.env` is Git-ignored and its permissions are restricted to the current user on POSIX systems.
+
 Open <http://localhost:8000>. Local task requests are stored in `data/tasks.sqlite3`.
 
 ## Provider authorization redirects
