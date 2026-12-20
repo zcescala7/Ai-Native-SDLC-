@@ -148,6 +148,7 @@ def main():
                 {"role": "system", "content": "Return JSON only with shape {\"files\":[{\"path\":\"relative/path\",\"replacements\":[{\"find\":\"exact existing text\",\"replace\":\"replacement text\"}]}]}. Every find string must occur exactly once in the supplied file. Include only existing repository files and the smallest necessary edits. Do not return diffs, markdown, or prose."},
                 {"role": "user", "content": f"Approved plan:\n{plan_text}\nTask:\n{intent}\nRepository files:\n{repo_context(worktree)}"},
             ], 6000, json_mode=True)
+            print("Model edit response:\n" + edit_response, flush=True)
             changed_paths = apply_model_edits(worktree, edit_response)
             print("Edited files: " + ", ".join(changed_paths), flush=True)
             diff = run(["git", "diff", "--"], worktree)
