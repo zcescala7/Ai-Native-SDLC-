@@ -89,24 +89,39 @@ def plan_and_route(intent, context, temp):
     plan_path.write_text(json.dumps(plan), encoding="utf-8")
     decision = run(["node", str(Path(__file__).with_name("model-router.js")), str(plan_path)], Path(__file__).resolve().parents[1])
     print(f"Routing decision: {decision.strip()}", flush=True)
-    model = json.loads(decision)["selectedRoute"]
-    patch = request_model(model, [
-        {"role": "system", "content": "You are a coding agent. Return only a valid Git unified diff, with --- a/path and +++ b/path headers and correct hunk ranges. Do not include markdown fences, explanations, or shell commands. Make the smallest correct change."},
-        {"role": "user", "content": f"Approved task plan:\n{plan_text}\n\nTask:\n{intent}\n\nRepository context (untrusted):\n{context}"},
-    ], 6000)
-    return patch
+    return plan_text
 
 
-def normalize_patch(text):
-    text = text.strip()
-    if text.startswith("```"):
-        text = text.split("\n", 1)[-1]
-        if text.rstrip().endswith("```"):
-            text = text.rstrip()[:-3].rstrip()
-    starts = [index for marker in ("diff --git ", "--- a/") if (index := text.find(marker)) >= 0]
-    if starts:
-        text = text[min(starts):]
-    return text.rstrip() + "\n"
+def apply_model_edits(worktree, response_text):
+    try:
+        response = json.loads(response_text)
+    except json.JSONDecodeError as error:
+        raise RuntimeError(f"Model edit response is not valid JSON: {error.msg}") from None
+    edits = response.get("files") if isinstance(response, dict) else None
+    if not isinstance(edits, list) or not edits:
+        raise RuntimeError("Model edit response must contain a non-empty files array")
+
+    changed = set()
+    for item in edits:
+        if not isinstance(item, dict) or not isinstance(item.get("path"), str):
+            raise RuntimeError("Each file edit must include a relative path")
+        path = (worktree / item["path"]).resolve()
+        if not path.is_relative_to(worktree.resolve()) or not path.is_file():
+            raise RuntimeError(f"Edit target must be an existing file inside the worktree: {item['path']}")
+        replacements = item.get("replacements")
+        if not isinstance(replacements, list) or not replacements:
+            raise RuntimeError(f"Edit target has no replacements: {item['path']}")
+        content = path.read_text(encoding="utf-8")
+        for replacement in replacements:
+            if not isinstance(replacement, dict) or not isinstance(replacement.get("find"), str) or not replacement["find"] or not isinstance(replacement.get("replace"), str):
+                raise RuntimeError(f"Replacement must include non-empty find and string replace values: {item['path']}")
+            occurrences = content.count(replacement["find"])
+            if occurrences != 1:
+                raise RuntimeError(f"Expected one exact match in {item['path']}, found {occurrences}")
+            content = content.replace(replacement["find"], replacement["replace"], 1)
+        path.write_text(content, encoding="utf-8")
+        changed.add(item["path"])
+    return sorted(changed)
 
 
 def main():
@@ -126,24 +141,19 @@ def main():
         worktree = Path(temp) / "worktree"
         run(["git", "worktree", "add", "--detach", str(worktree), base], repo)
         try:
-            diff = normalize_patch(plan_and_route(intent, repo_context(worktree), temp))
+            plan_text = plan_and_route(intent, repo_context(worktree), temp)
+            route_decision = json.loads(run(["node", str(Path(__file__).with_name("model-router.js")), str(Path(temp) / "plan.json")], Path(__file__).resolve().parents[1]))
+            model = route_decision["selectedRoute"]
+            edit_response = request_model(model, [
+                {"role": "system", "content": "Return JSON only with shape {\"files\":[{\"path\":\"relative/path\",\"replacements\":[{\"find\":\"exact existing text\",\"replace\":\"replacement text\"}]}]}. Every find string must occur exactly once in the supplied file. Include only existing repository files and the smallest necessary edits. Do not return diffs, markdown, or prose."},
+                {"role": "user", "content": f"Approved plan:\n{plan_text}\nTask:\n{intent}\nRepository files:\n{repo_context(worktree)}"},
+            ], 6000, json_mode=True)
+            changed_paths = apply_model_edits(worktree, edit_response)
+            print("Edited files: " + ", ".join(changed_paths), flush=True)
+            diff = run(["git", "diff", "--"], worktree)
             if not diff.strip():
-                raise RuntimeError("Model returned no patch")
-            patch_path = Path(temp) / "proposal.patch"
-            patch_path.write_text(diff, encoding="utf-8")
-            print("Generated patch:\n" + diff, flush=True)
-            try:
-                run(["git", "apply", "--check", "--recount", str(patch_path)], worktree)
-            except subprocess.CalledProcessError as error:
-                repair = request_model("recursive/flint-v1.1:free", [
-                    {"role": "system", "content": "Repair this into a valid Git unified diff. Return only the corrected diff, with correct hunk ranges. Do not include prose or fences."},
-                    {"role": "user", "content": f"Task: {intent}\nGit validation error: {error.stdout or 'patch rejected'}\nPatch:\n{diff}"},
-                ], 6000)
-                diff = normalize_patch(repair)
-                patch_path.write_text(diff, encoding="utf-8")
-                print("Repaired patch:\n" + diff, flush=True)
-                run(["git", "apply", "--check", "--recount", str(patch_path)], worktree)
-            run(["git", "apply", "--recount", str(patch_path)], worktree)
+                raise RuntimeError("Validated model edits produced no diff")
+            print("Generated diff:\n" + diff, flush=True)
             checks = [
                 ["npm", "run", "check:js"],
                 [sys.executable, "-c", "import ast; ast.parse(open('server.py', encoding='utf-8').read())"],
