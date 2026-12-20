@@ -19,7 +19,7 @@ The local router classifies a JSON plan with fixed rules and emits a route decis
 npm run route:model -- plan.json [router-config.json]
 ```
 
-It defaults to the pinned free coding route `google/gemma-4-31b-it:free`. Paid routes are excluded unless `allowPaid` is explicitly `true` in the config. The config supplies route IDs, a declared `standard` or `strong` capability tier, and a relative cost used for deterministic sorting. This first ruleset is a prototype heuristic, not a measured model-accuracy benchmark; routes must be reviewed and approved by an administrator.
+The router prefers `google/gemma-4-31b-it:free` and has `recursive/flint-v1.1:free` as a free fallback. Paid routes are excluded unless `allowPaid` is explicitly `true` in the config. The config supplies route IDs, a declared `standard` or `strong` capability tier, and a relative cost used for deterministic sorting. This first ruleset is a prototype heuristic, not a measured model-accuracy benchmark; routes must be reviewed and approved by an administrator.
 
 ### Local worker prototype
 
@@ -29,7 +29,7 @@ Set `OPENROUTER_API_KEY` in the server environment (never in chat or a committed
 npm run worker:local -- . "Describe one bounded code change"
 ```
 
-The worker refuses a dirty source tree, pins its starting commit, creates a temporary Git worktree, and builds a small deterministic plan from the task. The local router evaluates that plan and selects `google/gemma-4-31b-it:free` by default. The worker sends a bounded set of task-relevant files. The model returns structured exact-text replacements instead of a unified diff; the worker validates each target and match, then generates the Git diff locally. It runs the current JavaScript and Python syntax checks and prints the proposed diff. It does not modify the source checkout, create commits, run model-provided shell commands, or open a PR. The app task endpoint starts this worker and persists `running`, `ready_for_review`, or `failed` state with an output log; the UI polls for status. It is a local prototype and does not provide OS-level sandboxing; only use it with a repository and checks you trust.
+The worker refuses a dirty source tree, pins its starting commit, creates a temporary Git worktree, and builds a small deterministic plan from the task. The local router prefers `google/gemma-4-31b-it:free`, with `recursive/flint-v1.1:free` as a bounded free fallback. The worker sends a bounded set of task-relevant files. The model returns structured exact-text replacements instead of a unified diff; the worker validates each target and match, then generates the Git diff locally. It runs the current JavaScript and Python syntax checks and prints the proposed diff. It does not modify the source checkout, create commits, run model-provided shell commands, or open a PR. The app task endpoint starts this worker and persists `running`, `ready_for_review`, or `failed` state with an output log; the UI polls for status. It is a local prototype and does not provide OS-level sandboxing; only use it with a repository and checks you trust.
 
 The local server loads simple `KEY=VALUE` entries from `.env` at startup, without overriding variables already set in the process environment. Add `OPENROUTER_API_KEY=...` to `.env` and restart the server to enable model calls. `.env` is Git-ignored and its permissions are restricted to the current user on POSIX systems.
 
@@ -60,7 +60,7 @@ The prototype redirects through Microsoft Entra ID using authorization code flow
 
 ### OpenRouter
 
-The local worker uses the pinned free route `google/gemma-4-31b-it:free` by default. Set `OPENROUTER_API_KEY` in `.env` to enable model requests. Free model access is rate limited and depends on provider availability; there is no paid fallback.
+The local worker uses free routes only. Set `OPENROUTER_API_KEY` in `.env` to enable model requests. Free model access is rate limited and depends on provider availability; there is no paid fallback.
 
 ## Current implementation boundary
 

@@ -7,7 +7,10 @@ const RULE_VERSION = '1.0.0';
 const DEFAULT_CONFIG = {
   defaultRoute: 'google/gemma-4-31b-it:free',
   allowPaid: false,
-  routes: [{ id: 'google/gemma-4-31b-it:free', tier: 'standard', cost: 0 }]
+  routes: [
+    { id: 'google/gemma-4-31b-it:free', tier: 'standard', cost: 0 },
+    { id: 'recursive/flint-v1.1:free', tier: 'standard', cost: 0 }
+  ]
 };
 
 function classify(plan) {

@@ -17,6 +17,7 @@ import urllib.request
 
 MAX_CONTEXT_CHARS = 24_000
 SKIP_PARTS = {".git", "node_modules", "data", "__pycache__", ".venv"}
+FREE_FALLBACK_MODELS = ("google/gemma-4-31b-it:free", "recursive/flint-v1.1:free")
 
 
 def run(command, cwd, *, capture=True):
@@ -76,16 +77,33 @@ def request_model(model, messages, max_tokens, json_mode=False):
     except urllib.error.HTTPError as error:
         details = error.read().decode("utf-8", errors="replace")
         try:
-            provider_error = json.loads(details).get("error", {}).get("message", "")
+            error_body = json.loads(details).get("error", {})
+            provider_error = error_body.get("message", "")
+            provider_code = error_body.get("code", "")
         except (json.JSONDecodeError, AttributeError):
             provider_error = ""
-        raise RuntimeError(f"OpenRouter returned HTTP {error.code}: {provider_error[:300] or 'request rejected'}") from None
+            provider_code = ""
+        raise RuntimeError(f"OpenRouter returned HTTP {error.code} (provider_code={provider_code}): {provider_error[:300] or 'request rejected'}") from None
     choices = result.get("choices") or []
     content = choices[0].get("message", {}).get("content") if choices else None
     if not isinstance(content, str) or not content.strip():
         finish_reason = choices[0].get("finish_reason", "unknown") if choices else "no_choices"
         raise RuntimeError(f"OpenRouter returned no text content (finish_reason={finish_reason}); inspect provider availability")
     return content
+
+
+def request_free_model(preferred, messages, max_tokens, json_mode=False):
+    candidates = [preferred] + [model for model in FREE_FALLBACK_MODELS if model != preferred]
+    errors = []
+    for model in candidates:
+        try:
+            content = request_model(model, messages, max_tokens, json_mode=json_mode)
+            if model != preferred:
+                print(f"Used free fallback model: {model}", flush=True)
+            return content
+        except RuntimeError as error:
+            errors.append(f"{model}: {error}")
+    raise RuntimeError("All approved free models failed: " + "; ".join(errors))
 
 
 def plan_and_route(intent, temp):
@@ -154,7 +172,7 @@ def main():
             route_decision = json.loads(run(["node", str(Path(__file__).with_name("model-router.js")), str(Path(temp) / "plan.json")], Path(__file__).resolve().parents[1]))
             model = route_decision["selectedRoute"]
             context = repo_context(worktree, intent)
-            edit_response = request_model(model, [
+            edit_response = request_free_model(model, [
                 {"role": "system", "content": "Return JSON only with shape {\"files\":[{\"path\":\"relative/path\",\"replacements\":[{\"find\":\"exact existing text\",\"replace\":\"replacement text\"}]}]}. Every find string must occur exactly once in the supplied file. Include only existing repository files and the smallest necessary edits. Do not return diffs, markdown, or prose."},
                 {"role": "user", "content": f"Approved plan:\n{plan_text}\nTask:\n{intent}\nRepository files:\n{context}"},
             ], 3000, json_mode=True)
