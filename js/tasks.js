@@ -72,11 +72,12 @@
       (result.events || []).forEach((event) => {
         const row = document.createElement('li');
         const hash = event.payload && (event.payload.patch_sha256 || event.payload.plan_sha256);
-        row.textContent = `${event.created_at} · ${event.type}${hash ? ` · sha256:${hash}` : ''}`;
+        row.textContent = `${event.created_at} · ${event.type}${hash ? ` · sha256:${hash}` : ''}${event.payload && event.payload.url ? ` · ${event.payload.url}` : ''}`;
         eventsList.appendChild(row);
       });
       const planApproval = result.events.find((event) => event.type === 'task.plan_awaiting_approval');
       const patchApproved = result.events.some((event) => event.type === 'task.patch_approved');
+      const prCreated = result.events.some((event) => event.type === 'task.pr_created');
       const approvePlan = document.getElementById('task-approve-plan');
       const approvePatch = document.getElementById('task-approve-patch');
       if (approvePlan) {
@@ -86,6 +87,11 @@
       if (approvePatch) {
         approvePatch.hidden = result.task.status !== 'ready_for_review' || patchApproved;
         approvePatch.onclick = () => approveTask(taskId, 'approve-patch');
+      }
+      const createPr = document.getElementById('task-create-pr');
+      if (createPr) {
+        createPr.hidden = !patchApproved || prCreated;
+        createPr.onclick = () => approveTask(taskId, 'create-pr');
       }
       const artifactResponse = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/artifact`);
       const artifactResult = await artifactResponse.json();

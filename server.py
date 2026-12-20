@@ -306,6 +306,88 @@ def run_local_task(task_id, intent):
         update_task(task_id, "failed", "task.worker_failed", {"diagnostic": str(error)[:1000]})
 
 
+def create_pull_request(task_id):
+    with closing(connect_db()) as connection:
+        task = connection.execute(
+            "SELECT intent, configuration_json FROM tasks WHERE id = ?", (task_id,)
+        ).fetchone()
+        events = connection.execute(
+            "SELECT event_type, payload_json FROM task_events WHERE task_id = ? ORDER BY id",
+            (task_id,),
+        ).fetchall()
+    if not task:
+        raise RuntimeError("Task not found")
+    event_map = {event["event_type"]: json.loads(event["payload_json"]) for event in events}
+    if "task.patch_approved" not in event_map:
+        raise RuntimeError("Approve the patch before requesting PR creation")
+    configuration = json.loads(task["configuration_json"])
+    repository = configuration.get("repository")
+    if not repository:
+        raise RuntimeError("Select a connected GitHub repository for this task")
+    connection = load_github_connection()
+    if not connection or repository not in {item["full_name"] for item in connection["repositories"]}:
+        raise RuntimeError("The GitHub App does not have access to this repository; connect it first")
+
+    artifact_dir = ROOT / "data" / "task-artifacts"
+    diff_path = artifact_dir / f"{task_id}.diff"
+    diff_bytes = diff_path.read_bytes() if diff_path.is_file() else b""
+    digest = hashlib.sha256(diff_bytes).hexdigest()
+    if digest != event_map["task.patch_approved"].get("patch_sha256"):
+        raise RuntimeError("Approved patch changed; review and approve the current diff again")
+    base_sha = event_map.get("task.patch_ready", {}).get("base_commit")
+    if not base_sha:
+        raise RuntimeError("Task evidence has no base commit")
+
+    token = get_github_installation_token(connection["installation_id"])
+    owner, repo_name = repository.split("/", 1)
+    repo_info = github_api(f"/repos/{repository}", token)
+    base_branch = repo_info.get("default_branch") or "main"
+    branch = f"ai-native-sdlc/task-{task_id[:8]}"
+    base_ref = github_api(f"/repos/{repository}/git/ref/heads/{quote(base_branch, safe='')}", token)
+    if base_ref.get("object", {}).get("sha") != base_sha:
+        raise RuntimeError("The repository base branch moved since this task started; rerun against the latest commit")
+
+    existing = github_api(
+        f"/repos/{repository}/pulls?state=all&head={quote(owner + ':' + branch, safe='')}&base={quote(base_branch, safe='')}",
+        token,
+    )
+    if isinstance(existing, list) and existing:
+        return {"number": existing[0]["number"], "url": existing[0]["html_url"], "branch": branch}
+
+    temp_dir = tempfile.TemporaryDirectory(prefix="sdlc-pr-")
+    worktree = Path(temp_dir.name) / "worktree"
+    try:
+        subprocess.run(["git", "worktree", "add", "--detach", str(worktree), base_sha], cwd=ROOT, check=True, capture_output=True, text=True)
+        patch_file = Path(temp_dir.name) / "approved.diff"
+        patch_file.write_bytes(diff_bytes)
+        subprocess.run(["git", "apply", "--check", str(patch_file)], cwd=worktree, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "apply", str(patch_file)], cwd=worktree, check=True, capture_output=True, text=True)
+        changes = subprocess.run(["git", "diff", "--name-status", "--no-renames"], cwd=worktree, check=True, capture_output=True, text=True).stdout
+        tree_entries = []
+        for line in changes.splitlines():
+            change, path = line.split("\t", 1)
+            if change == "D":
+                tree_entries.append({"path": path, "mode": "100644", "type": "blob", "sha": None})
+                continue
+            file_content = (worktree / path).read_text(encoding="utf-8")
+            blob = github_api(f"/repos/{repository}/git/blobs", token, method="POST", payload={"content": file_content, "encoding": "utf-8"})
+            tree_entries.append({"path": path, "mode": "100644", "type": "blob", "sha": blob["sha"]})
+        base_commit = github_api(f"/repos/{repository}/git/commits/{base_sha}", token)
+        tree = github_api(f"/repos/{repository}/git/trees", token, method="POST", payload={"base_tree": base_commit["tree"]["sha"], "tree": tree_entries})
+        commit = github_api(f"/repos/{repository}/git/commits", token, method="POST", payload={
+            "message": f"AI Native SDLC task {task_id[:8]}", "tree": tree["sha"], "parents": [base_sha],
+        })
+        github_api(f"/repos/{repository}/git/refs", token, method="POST", payload={"ref": f"refs/heads/{branch}", "sha": commit["sha"]})
+        pr = github_api(f"/repos/{repository}/pulls", token, method="POST", payload={
+            "title": task["intent"][:120], "head": branch, "base": base_branch,
+            "body": f"Created from local AI Native SDLC task `{task_id}`.\n\nBase commit: `{base_sha}`\nApproved diff SHA-256: `{digest}`\n\nReview checks and task evidence in the local task workspace.",
+        })
+        return {"number": pr["number"], "url": pr["html_url"], "branch": branch, "commit": commit["sha"]}
+    finally:
+        subprocess.run(["git", "worktree", "remove", "--force", str(worktree)], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        temp_dir.cleanup()
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
@@ -647,7 +729,7 @@ class Handler(SimpleHTTPRequestHandler):
         parsed_path = urlsplit(self.path).path
         if parsed_path.startswith("/api/tasks/"):
             parts = parsed_path.strip("/").split("/")
-            if len(parts) == 4 and parts[0:2] == ["api", "tasks"] and parts[3] in {"approve-plan", "approve-patch"}:
+            if len(parts) == 4 and parts[0:2] == ["api", "tasks"] and parts[3] in {"approve-plan", "approve-patch", "create-pr"}:
                 self.handle_task_approval(parts[2], parts[3])
                 return
         if parsed_path != "/api/tasks":
@@ -757,6 +839,28 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_json(404, {"error": "Task not found"})
             return
         event_types = [event["event_type"] for event in events]
+        event_map = {event["event_type"]: json.loads(event["payload_json"]) for event in events}
+        if action == "create-pr":
+            if "task.patch_approved" not in event_types:
+                self.send_json(409, {"error": "Approve the current patch before creating a PR"})
+                return
+            if "task.pr_created" in event_types:
+                previous = next(event for event in reversed(events) if event["event_type"] == "task.pr_created")
+                self.send_json(200, json.loads(previous["payload_json"]))
+                return
+            try:
+                pull_request = create_pull_request(task_id)
+            except RuntimeError as error:
+                self.send_json(409, {"error": str(error)})
+                return
+            except Exception as error:
+                self.send_json(502, {"error": f"GitHub PR creation failed: {str(error)[:400]}"})
+                return
+            payload = {"action": "pr_creation", "patch_sha256": event_map["task.patch_approved"]["patch_sha256"], **pull_request}
+            payload["message"] = f"Pull request #{payload['number']} created. Review it in GitHub; merging remains manual."
+            update_task(task_id, "ready_for_review", "task.pr_created", payload)
+            self.send_json(201, payload)
+            return
         if action == "approve-plan":
             plan_event = next((event for event in reversed(events) if event["event_type"] == "task.plan_awaiting_approval"), None)
             if not plan_event:
@@ -784,7 +888,7 @@ class Handler(SimpleHTTPRequestHandler):
             return
         patch_hash = hashlib.sha256(diff_path.read_bytes()).hexdigest()
         update_task(task_id, "ready_for_review", "task.patch_approved", {"patch_sha256": patch_hash, "actor": "local_demo_user", "action": "pr_creation"})
-        self.send_json(200, {"status": "ready_for_review", "patch_sha256": patch_hash, "message": "Patch approval recorded for a future PR creation step. PR creation is not implemented."})
+        self.send_json(200, {"status": "ready_for_review", "patch_sha256": patch_hash, "message": "Patch approval recorded against this exact diff. Create a PR when GitHub repository access is configured."})
 
 
 if __name__ == "__main__":

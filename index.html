@@ -352,7 +352,8 @@
                       <div class="task-detail__actions">
                         <button type="button" class="btn btn--primary btn--xs" id="task-approve-plan" hidden>Approve plan and start task</button>
                         <button type="button" class="btn btn--primary btn--xs" id="task-approve-patch" hidden>Record patch approval</button>
-                        <small id="task-approval-note">Patch approval is recorded against the exact diff. PR creation is not implemented.</small>
+                        <button type="button" class="btn btn--primary btn--xs" id="task-create-pr" hidden>Create GitHub PR</button>
+                        <small id="task-approval-note">Patch approval is bound to the exact diff; PR creation requires the GitHub App to access the selected repository.</small>
                       </div>
                       <pre id="task-detail-artifact">Select a task to inspect its recorded plan, route, diff, and checks.</pre>
                       <ol id="task-detail-events"></ol>
