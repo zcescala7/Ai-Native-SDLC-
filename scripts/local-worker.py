@@ -50,8 +50,7 @@ def request_model(model, messages, max_tokens, json_mode=False):
     if not key:
         raise RuntimeError("OPENROUTER_API_KEY is not configured; no model request was sent")
     payload = {"model": model, "max_tokens": max_tokens, "messages": messages,
-               "tool_choice": "none", "include_reasoning": False,
-               "reasoning": {"enabled": False}}
+               "tool_choice": "none", "include_reasoning": False}
     if json_mode:
         payload["response_format"] = {"type": "json_object"}
     request = urllib.request.Request(
@@ -60,8 +59,16 @@ def request_model(model, messages, max_tokens, json_mode=False):
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(request, timeout=120) as response:
-        result = json.loads(response.read())
+    try:
+        with urllib.request.urlopen(request, timeout=120) as response:
+            result = json.loads(response.read())
+    except urllib.error.HTTPError as error:
+        details = error.read().decode("utf-8", errors="replace")
+        try:
+            provider_error = json.loads(details).get("error", {}).get("message", "")
+        except (json.JSONDecodeError, AttributeError):
+            provider_error = ""
+        raise RuntimeError(f"OpenRouter returned HTTP {error.code}: {provider_error[:300] or 'request rejected'}") from None
     choices = result.get("choices") or []
     content = choices[0].get("message", {}).get("content") if choices else None
     if not isinstance(content, str) or not content.strip():
