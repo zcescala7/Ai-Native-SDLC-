@@ -71,6 +71,21 @@
           return;
         }
         button.disabled = true;
+        if (provider === 'github' && githubConnection) {
+          if (message) message.textContent = 'Refreshing GitHub repository access…';
+          fetch('/api/integrations/github/refresh', { method: 'POST', headers: { Accept: 'application/json' } })
+            .then(async (response) => {
+              const result = await response.json();
+              if (!response.ok) throw new Error(result.error || `GitHub refresh failed (${response.status})`);
+              await loadStatus();
+              if (message) message.textContent = `GitHub connected · ${result.repositories.length} repositories available`;
+            })
+            .catch((error) => {
+              if (message) message.textContent = error.message;
+            })
+            .finally(() => { button.disabled = false; });
+          return;
+        }
         if (message) message.textContent = 'Opening provider authorization…';
         fetch(`/api/integrations/${provider}/authorize`, { headers: { Accept: 'application/json' } })
           .then(async (response) => {

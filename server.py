@@ -213,6 +213,38 @@ def get_github_installation_token(installation_id):
     return token
 
 
+def refresh_github_connection():
+    current = load_github_connection()
+    if not current:
+        raise RuntimeError("Connect the GitHub App before refreshing repository access.")
+    installation_id = current["installation_id"]
+    app_token = github_app_jwt()
+    installation = github_api(f"/app/installations/{quote(str(installation_id), safe='')}", app_token)
+    account = installation.get("account") or {}
+    if account.get("login", "").lower() != current["account_login"].lower():
+        raise RuntimeError("The saved GitHub installation account did not match the refreshed installation.")
+    token = get_github_installation_token(installation_id)
+    repositories = []
+    for page in range(1, 6):
+        result = github_api(f"/installation/repositories?per_page=100&page={page}", token)
+        page_repositories = result.get("repositories", [])
+        repositories.extend({
+            "full_name": repo.get("full_name", ""),
+            "default_branch": repo.get("default_branch", ""),
+            "private": bool(repo.get("private")),
+            "html_url": repo.get("html_url", ""),
+        } for repo in page_repositories if repo.get("full_name"))
+        if len(page_repositories) < 100:
+            break
+    connected_at = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+    with closing(connect_db()) as connection, connection:
+        connection.execute(
+            "UPDATE github_connections SET repositories_json = ?, connected_at = ? WHERE workspace_id = 'local'",
+            (json.dumps(repositories, sort_keys=True), connected_at),
+        )
+    return repositories
+
+
 def load_github_connection():
     with closing(connect_db()) as connection, connection:
         row = connection.execute(
@@ -727,6 +759,17 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         parsed_path = urlsplit(self.path).path
+        if parsed_path == "/api/integrations/github/refresh":
+            try:
+                repositories = refresh_github_connection()
+            except Exception as error:
+                self.send_json(502, {"error": str(error)[:300]})
+                return
+            self.send_json(200, {
+                "repositories": repositories,
+                "message": f"GitHub access refreshed. {len(repositories)} repositories available.",
+            })
+            return
         if parsed_path.startswith("/api/tasks/"):
             parts = parsed_path.strip("/").split("/")
             if len(parts) == 4 and parts[0:2] == ["api", "tasks"] and parts[3] in {"approve-plan", "approve-patch", "create-pr"}:
