@@ -48,7 +48,8 @@ def request_model(model, messages, max_tokens, json_mode=False):
     key = os.environ.get("OPENROUTER_API_KEY", "").strip()
     if not key:
         raise RuntimeError("OPENROUTER_API_KEY is not configured; no model request was sent")
-    payload = {"model": model, "max_tokens": max_tokens, "messages": messages}
+    payload = {"model": model, "max_tokens": max_tokens, "messages": messages,
+               "tool_choice": "none", "include_reasoning": False}
     if json_mode:
         payload["response_format"] = {"type": "json_object"}
     request = urllib.request.Request(
@@ -62,7 +63,8 @@ def request_model(model, messages, max_tokens, json_mode=False):
     choices = result.get("choices") or []
     content = choices[0].get("message", {}).get("content") if choices else None
     if not isinstance(content, str) or not content.strip():
-        raise RuntimeError("OpenRouter returned no text content; retry the task or inspect provider availability")
+        finish_reason = choices[0].get("finish_reason", "unknown") if choices else "no_choices"
+        raise RuntimeError(f"OpenRouter returned no text content (finish_reason={finish_reason}); inspect provider availability")
     return content
 
 
