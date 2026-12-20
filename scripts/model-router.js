@@ -9,6 +9,7 @@ const DEFAULT_CONFIG = {
   allowPaid: false,
   routes: [
     { id: 'google/gemma-4-31b-it:free', tier: 'standard', cost: 0 },
+    { id: 'openrouter/free', tier: 'standard', cost: 0 },
     { id: 'recursive/flint-v1.1:free', tier: 'standard', cost: 0 }
   ]
 };

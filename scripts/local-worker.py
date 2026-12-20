@@ -17,7 +17,11 @@ import urllib.request
 
 MAX_CONTEXT_CHARS = 24_000
 SKIP_PARTS = {".git", "node_modules", "data", "__pycache__", ".venv"}
-FREE_FALLBACK_MODELS = ("google/gemma-4-31b-it:free", "recursive/flint-v1.1:free")
+FREE_FALLBACK_MODELS = (
+    "google/gemma-4-31b-it:free",
+    "openrouter/free",
+    "recursive/flint-v1.1:free",
+)
 
 
 def run(command, cwd, *, capture=True):
