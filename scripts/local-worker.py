@@ -51,7 +51,7 @@ def request_model(model, messages, max_tokens, json_mode=False):
         raise RuntimeError("OPENROUTER_API_KEY is not configured; no model request was sent")
     payload = {"model": model, "max_tokens": max_tokens, "messages": messages,
                "tool_choice": "none", "include_reasoning": False,
-               "reasoning": {"effort": "low"}}
+               "reasoning": {"enabled": False}}
     if json_mode:
         payload["response_format"] = {"type": "json_object"}
     request = urllib.request.Request(
