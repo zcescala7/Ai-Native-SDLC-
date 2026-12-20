@@ -17,7 +17,7 @@ const DEFAULT_CONFIG = {
 
 function classify(plan) {
   const text = `${plan.title || ''} ${plan.summary || ''} ${(plan.steps || []).join(' ')}`.toLowerCase();
-  const highRisk = /auth|credential|secret|security|permission|payment|migration|data loss|production|crypto/.test(text);
+  const highRisk = /\b(authentication|authorization|credentials?|secrets?|security|payments?|migrations?|data loss|production|cryptography|cryptographic)\b/.test(text);
   const complex = (plan.steps || []).length >= 6 || /architecture|concurrency|distributed|refactor|multiple services/.test(text);
   const contextHeavy = /repository-wide|codebase-wide|many files|cross-cutting|dependency upgrade/.test(text);
   return {
