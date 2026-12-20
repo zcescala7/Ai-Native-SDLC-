@@ -73,6 +73,12 @@
   font-size: 9px;
   text-transform: uppercase;
 }
+.task-queue__action-hint {
+  flex: 0 0 auto;
+  color: var(--cyan);
+  font-size: 9px;
+  font-weight: 700;
+}
 .task-queue__empty { color: var(--text-muted); font-size: 10px; }
 .task-queue__open {
   width: 100%;
@@ -89,6 +95,7 @@
   cursor: pointer;
 }
 .task-queue__open:hover .task-queue__intent { color: var(--cyan); }
+.task-detail [hidden] { display: none !important; }
 .task-detail { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
 .task-detail__header { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-secondary); font-size: 10px; }
 .task-detail p { margin: 6px 0; color: var(--text-muted); font-size: 10px; }

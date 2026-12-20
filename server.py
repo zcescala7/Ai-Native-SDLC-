@@ -17,9 +17,9 @@ from pathlib import Path
 import re
 import stat
 import sys
+import tempfile
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 import secrets
-import hashlib
 import sqlite3
 import subprocess
 import threading

@@ -47,7 +47,13 @@
       const status = document.createElement('span');
       status.className = 'task-queue__status';
       status.textContent = task.status;
-      open.append(details, status);
+      const actionHint = document.createElement('span');
+      actionHint.className = 'task-queue__action-hint';
+      actionHint.textContent = task.status === 'ready_for_review' ? 'Review patch →' : 'Open details →';
+      open.title = task.status === 'ready_for_review'
+        ? 'Open this task to review its patch and approval controls'
+        : 'Open task details';
+      open.append(details, status, actionHint);
       open.addEventListener('click', () => showTask(task.id));
       item.appendChild(open);
       list.appendChild(item);
@@ -76,12 +82,14 @@
         eventsList.appendChild(row);
       });
       const planApproval = result.events.find((event) => event.type === 'task.plan_awaiting_approval');
+      const planApproved = result.events.some((event) => event.type === 'task.plan_approved');
       const patchApproved = result.events.some((event) => event.type === 'task.patch_approved');
       const prCreated = result.events.some((event) => event.type === 'task.pr_created');
       const approvePlan = document.getElementById('task-approve-plan');
       const approvePatch = document.getElementById('task-approve-patch');
+      const approvalNote = document.getElementById('task-approval-note');
       if (approvePlan) {
-        approvePlan.hidden = result.task.status !== 'awaiting_approval' || !planApproval;
+        approvePlan.hidden = result.task.status !== 'awaiting_approval' || !planApproval || planApproved;
         approvePlan.onclick = () => approveTask(taskId, 'approve-plan');
       }
       if (approvePatch) {
@@ -93,26 +101,56 @@
         createPr.hidden = !patchApproved || prCreated;
         createPr.onclick = () => approveTask(taskId, 'create-pr');
       }
+      if (approvalNote) {
+        if (result.task.status === 'awaiting_approval' && planApproval && !planApproved) {
+          approvalNote.textContent = 'Step 1 of 3: review and approve the plan to start the worker. Patch approval and PR creation are unavailable until a patch is ready.';
+        } else if (result.task.status === 'queued' || result.task.status === 'running') {
+          approvalNote.textContent = 'Worker is running. Approval actions appear after the patch and checks are ready.';
+        } else if (result.task.status === 'ready_for_review' && !patchApproved) {
+          approvalNote.textContent = 'Step 2 of 3: review the diff and checks, then approve this exact patch. PR creation is unavailable until you approve it.';
+        } else if (patchApproved && !prCreated) {
+          approvalNote.textContent = 'Step 3 of 3: patch approved. Create the GitHub PR; merging stays manual.';
+        } else if (prCreated) {
+          approvalNote.textContent = 'PR created. Review it on GitHub; merging stays manual.';
+        } else if (result.task.status === 'failed') {
+          approvalNote.textContent = 'Worker failed. Review the task evidence and correct the reported issue before retrying.';
+        }
+      }
       const artifactResponse = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/artifact`);
       const artifactResult = await artifactResponse.json();
       artifact.textContent = artifactResponse.ok
         ? artifactResult.artifact
         : `Evidence is not available yet: ${artifactResult.error || 'artifact pending'}`;
+      panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     } catch (error) {
       status.textContent = `Could not load task: ${error.message}`;
     }
   }
 
   async function approveTask(taskId, action) {
-    const response = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/${action}`, { method: 'POST' });
-    const result = await response.json();
-    if (!response.ok) {
-      setMessage(result.error || `Approval failed (${response.status})`, 'error');
-      return;
+    const buttonId = {
+      'approve-plan': 'task-approve-plan',
+      'approve-patch': 'task-approve-patch',
+      'create-pr': 'task-create-pr'
+    }[action];
+    const button = buttonId && document.getElementById(buttonId);
+    if (button) button.disabled = true;
+    try {
+      const response = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/${action}`, { method: 'POST' });
+      const result = await response.json();
+      if (!response.ok) {
+        setMessage(result.error || `Action failed (${response.status})`, 'error');
+        await showTask(taskId);
+        return;
+      }
+      setMessage(result.message, 'success');
+      await refresh();
+      await showTask(taskId);
+    } catch (error) {
+      setMessage(`${action} failed: ${error.message}`, 'error');
+    } finally {
+      if (button) button.disabled = false;
     }
-    setMessage(result.message, 'success');
-    await refresh();
-    await showTask(taskId);
   }
 
   async function refresh() {
