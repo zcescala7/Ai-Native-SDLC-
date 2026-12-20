@@ -16,9 +16,12 @@ import os
 from pathlib import Path
 import re
 import stat
+import sys
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 import secrets
 import sqlite3
+import subprocess
+import threading
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -211,6 +214,46 @@ def serialize_task(row):
         "configuration": json.loads(row["configuration_json"]),
         "created_at": row["created_at"],
     }
+
+
+def update_task(task_id, status, event_type, payload):
+    created_at = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+    with closing(connect_db()) as connection, connection:
+        connection.execute("UPDATE tasks SET status = ? WHERE id = ?", (status, task_id))
+        connection.execute(
+            "INSERT INTO task_events (task_id, event_type, payload_json, created_at) VALUES (?, ?, ?, ?)",
+            (task_id, event_type, json.dumps(payload, sort_keys=True), created_at),
+        )
+
+
+def run_local_task(task_id, intent):
+    update_task(task_id, "running", "task.worker_started", {"executor": "local_worktree"})
+    try:
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "local-worker.py"), str(ROOT), intent],
+            cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            timeout=600, check=False,
+        )
+        artifact_dir = ROOT / "data" / "task-artifacts"
+        artifact_dir.mkdir(parents=True, exist_ok=True)
+        artifact_path = artifact_dir / f"{task_id}.log"
+        artifact_path.write_text(result.stdout, encoding="utf-8")
+        if result.returncode:
+            update_task(task_id, "failed", "task.worker_failed", {
+                "exit_code": result.returncode,
+                "diagnostic": result.stdout[-4000:],
+                "artifact": str(artifact_path.relative_to(ROOT)),
+            })
+            return
+        update_task(task_id, "ready_for_review", "task.patch_ready", {
+            "artifact": str(artifact_path.relative_to(ROOT)),
+            "base_commit": result.stdout.split("Base commit: ", 1)[-1].splitlines()[0]
+            if "Base commit: " in result.stdout else None,
+        })
+    except subprocess.TimeoutExpired:
+        update_task(task_id, "failed", "task.worker_timeout", {"limit_seconds": 600})
+    except Exception as error:
+        update_task(task_id, "failed", "task.worker_failed", {"diagnostic": str(error)[:1000]})
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -450,6 +493,26 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_json(200, {"tasks": [serialize_task(row) for row in rows]})
             return
 
+        if path.startswith("/api/tasks/"):
+            task_id = path.removeprefix("/api/tasks/")
+            with closing(connect_db()) as connection:
+                task = connection.execute(
+                    "SELECT id, status, intent, configuration_json, created_at FROM tasks WHERE id = ?",
+                    (task_id,),
+                ).fetchone()
+                events = connection.execute(
+                    "SELECT event_type, payload_json, created_at FROM task_events WHERE task_id = ? ORDER BY id",
+                    (task_id,),
+                ).fetchall()
+            if not task:
+                self.send_json(404, {"error": "Task not found"})
+                return
+            self.send_json(200, {
+                "task": serialize_task(task),
+                "events": [{"type": event["event_type"], "payload": json.loads(event["payload_json"]), "created_at": event["created_at"]} for event in events],
+            })
+            return
+
         if path.startswith("/api/"):
             self.send_json(404, {"error": "API endpoint not found"})
             return
@@ -599,6 +662,7 @@ class Handler(SimpleHTTPRequestHandler):
             },
             "message": "Saved locally. No agent runner is connected yet.",
         })
+        threading.Thread(target=run_local_task, args=(task_id, intent), daemon=True).start()
 
 
 if __name__ == "__main__":

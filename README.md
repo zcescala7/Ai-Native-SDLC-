@@ -29,7 +29,7 @@ Set `OPENROUTER_API_KEY` in the server environment (never in chat or a committed
 npm run worker:local -- . "Describe one bounded code change"
 ```
 
-The worker refuses a dirty source tree, pins its starting commit, creates a temporary Git worktree, requests a unified diff using `openrouter/free`, validates/applies the patch there, runs the current JavaScript and Python syntax checks, and prints the proposed diff. It does not modify the source checkout, create commits, run model-provided shell commands, or open a PR. It is a local prototype and does not provide OS-level sandboxing; only use it with a repository and checks you trust.
+The worker refuses a dirty source tree, pins its starting commit, creates a temporary Git worktree, asks `openrouter/free` for a concise plan, applies the deterministic router to that plan, then asks the selected route for a unified diff. It validates/applies the patch in the worktree, runs the current JavaScript and Python syntax checks, and prints the proposed diff. It does not modify the source checkout, create commits, run model-provided shell commands, or open a PR. The app task endpoint starts this worker and persists `running`, `ready_for_review`, or `failed` state with an output log; the UI polls for status. It is a local prototype and does not provide OS-level sandboxing; only use it with a repository and checks you trust.
 
 Open <http://localhost:8000>. Local task requests are stored in `data/tasks.sqlite3`.
 

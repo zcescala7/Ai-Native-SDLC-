@@ -84,7 +84,7 @@
 
       tasksById.set(result.task.id, result.task);
       await refresh();
-      setMessage(`Saved task ${result.task.id}. Status: queued. No agent runner is connected yet.`, 'success');
+      setMessage(`Task ${result.task.id} accepted. Local worker started; status updates appear here.`, 'success');
     } catch (error) {
       setMessage(`Could not save task: ${error.message}. Start the app with python3 server.py.`, 'error');
     } finally {
@@ -99,5 +99,6 @@
       renderTasks([]);
       setMessage(`Task service unavailable: ${error.message}. Start the app with python3 server.py.`, 'error');
     });
+    window.setInterval(() => refresh().catch(() => {}), 3000);
   });
 })(window);
