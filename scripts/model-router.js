@@ -5,9 +5,9 @@ const fs = require('node:fs');
 
 const RULE_VERSION = '1.0.0';
 const DEFAULT_CONFIG = {
-  defaultRoute: 'openrouter/free',
+  defaultRoute: 'recursive/flint-v1.1:free',
   allowPaid: false,
-  routes: [{ id: 'openrouter/free', tier: 'standard', cost: 0 }]
+  routes: [{ id: 'recursive/flint-v1.1:free', tier: 'standard', cost: 0 }]
 };
 
 function classify(plan) {

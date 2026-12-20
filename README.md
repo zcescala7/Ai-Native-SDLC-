@@ -19,7 +19,7 @@ The local router classifies a JSON plan with fixed rules and emits a route decis
 npm run route:model -- plan.json [router-config.json]
 ```
 
-It defaults to `openrouter/free`. Paid routes are excluded unless `allowPaid` is explicitly `true` in the config. The config supplies route IDs, a declared `standard` or `strong` capability tier, and a relative cost used for deterministic sorting. This first ruleset is a prototype heuristic, not a measured model-accuracy benchmark; routes must be reviewed and approved by an administrator.
+It defaults to the pinned free coding route `recursive/flint-v1.1:free`. Paid routes are excluded unless `allowPaid` is explicitly `true` in the config. The config supplies route IDs, a declared `standard` or `strong` capability tier, and a relative cost used for deterministic sorting. This first ruleset is a prototype heuristic, not a measured model-accuracy benchmark; routes must be reviewed and approved by an administrator.
 
 ### Local worker prototype
 
@@ -29,7 +29,7 @@ Set `OPENROUTER_API_KEY` in the server environment (never in chat or a committed
 npm run worker:local -- . "Describe one bounded code change"
 ```
 
-The worker refuses a dirty source tree, pins its starting commit, creates a temporary Git worktree, asks `recursive/flint-v1.1:free` for a concise JSON plan, and applies the deterministic router to that plan. The selected coding route returns structured exact-text replacements instead of a unified diff; the worker validates each target and match, then generates the Git diff locally. It runs the current JavaScript and Python syntax checks and prints the proposed diff. It does not modify the source checkout, create commits, run model-provided shell commands, or open a PR. The app task endpoint starts this worker and persists `running`, `ready_for_review`, or `failed` state with an output log; the UI polls for status. It is a local prototype and does not provide OS-level sandboxing; only use it with a repository and checks you trust.
+The worker refuses a dirty source tree, pins its starting commit, creates a temporary Git worktree, and builds a small deterministic plan from the task. The local router evaluates that plan and selects `recursive/flint-v1.1:free` by default. The model returns structured exact-text replacements instead of a unified diff; the worker validates each target and match, then generates the Git diff locally. It runs the current JavaScript and Python syntax checks and prints the proposed diff. It does not modify the source checkout, create commits, run model-provided shell commands, or open a PR. The app task endpoint starts this worker and persists `running`, `ready_for_review`, or `failed` state with an output log; the UI polls for status. It is a local prototype and does not provide OS-level sandboxing; only use it with a repository and checks you trust.
 
 The local server loads simple `KEY=VALUE` entries from `.env` at startup, without overriding variables already set in the process environment. Add `OPENROUTER_API_KEY=...` to `.env` and restart the server to enable model calls. `.env` is Git-ignored and its permissions are restricted to the current user on POSIX systems.
 
@@ -60,7 +60,7 @@ The prototype redirects through Microsoft Entra ID using authorization code flow
 
 ### OpenRouter
 
-The planned default model route is `openrouter/free`. Set `OPENROUTER_API_KEY` in the server environment when model calls are implemented. The current prototype does not send model requests. Free model access is rate limited and depends on OpenRouter/provider availability; there is no paid fallback in the product plan.
+The local worker uses the pinned free route `recursive/flint-v1.1:free` by default. Set `OPENROUTER_API_KEY` in `.env` to enable model requests. Free model access is rate limited and depends on provider availability; there is no paid fallback.
 
 ## Current implementation boundary
 
