@@ -8,13 +8,14 @@ diff, applies it only inside a temporary Git worktree, then runs fixed checks.
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
 import urllib.request
 
 
-MAX_CONTEXT_CHARS = 80_000
+MAX_CONTEXT_CHARS = 24_000
 SKIP_PARTS = {".git", "node_modules", "data", "__pycache__", ".venv"}
 
 
@@ -24,9 +25,10 @@ def run(command, cwd, *, capture=True):
                           stderr=subprocess.STDOUT if capture else None).stdout or ""
 
 
-def repo_context(repo):
+def repo_context(repo, intent):
     chunks = []
-    used = 0
+    intent_words = {word.lower() for word in re.findall(r"[a-zA-Z0-9_:-]+", intent) if len(word) > 2}
+    candidates = []
     for path in sorted(repo.rglob("*")):
         if not path.is_file() or any(part in SKIP_PARTS for part in path.parts):
             continue
@@ -36,11 +38,21 @@ def repo_context(repo):
             content = path.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
             continue
-        block = f"\n--- {path.relative_to(repo)} ---\n{content}\n"
+        relative = str(path.relative_to(repo))
+        haystack = f"{relative} {content}".lower()
+        score = sum(1 for word in intent_words if word in haystack)
+        if relative in {"package.json", "README.md", "index.html"}:
+            score += 4
+        candidates.append((score, relative, content))
+    used = 0
+    for score, relative, content in sorted(candidates, key=lambda item: (-item[0], item[1])):
+        block = f"\n--- {relative} ---\n{content}\n"
         if used + len(block) > MAX_CONTEXT_CHARS:
-            break
+            continue
         chunks.append(block)
         used += len(block)
+        if used >= MAX_CONTEXT_CHARS:
+            break
     return "".join(chunks)
 
 
@@ -141,10 +153,11 @@ def main():
             plan_text = plan_and_route(intent, temp)
             route_decision = json.loads(run(["node", str(Path(__file__).with_name("model-router.js")), str(Path(temp) / "plan.json")], Path(__file__).resolve().parents[1]))
             model = route_decision["selectedRoute"]
+            context = repo_context(worktree, intent)
             edit_response = request_model(model, [
                 {"role": "system", "content": "Return JSON only with shape {\"files\":[{\"path\":\"relative/path\",\"replacements\":[{\"find\":\"exact existing text\",\"replace\":\"replacement text\"}]}]}. Every find string must occur exactly once in the supplied file. Include only existing repository files and the smallest necessary edits. Do not return diffs, markdown, or prose."},
-                {"role": "user", "content": f"Approved plan:\n{plan_text}\nTask:\n{intent}\nRepository files:\n{repo_context(worktree)}"},
-            ], 6000, json_mode=True)
+                {"role": "user", "content": f"Approved plan:\n{plan_text}\nTask:\n{intent}\nRepository files:\n{context}"},
+            ], 3000, json_mode=True)
             print("Model edit response:\n" + edit_response, flush=True)
             changed_paths = apply_model_edits(worktree, edit_response)
             print("Edited files: " + ", ".join(changed_paths), flush=True)
