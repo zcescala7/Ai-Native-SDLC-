@@ -5,9 +5,10 @@ const fs = require('node:fs');
 
 const RULE_VERSION = '1.0.0';
 const DEFAULT_CONFIG = {
-  defaultRoute: 'google/gemma-4-31b-it:free',
+  defaultRoute: 'z-ai/glm-5.3:free',
   allowPaid: false,
   routes: [
+    { id: 'z-ai/glm-5.3:free', tier: 'standard', cost: 0 },
     { id: 'google/gemma-4-31b-it:free', tier: 'standard', cost: 0 },
     { id: 'openrouter/free', tier: 'standard', cost: 0 },
     { id: 'recursive/flint-v1.1:free', tier: 'standard', cost: 0 }

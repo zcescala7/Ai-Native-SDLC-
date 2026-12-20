@@ -18,6 +18,7 @@ import urllib.request
 MAX_CONTEXT_CHARS = 24_000
 SKIP_PARTS = {".git", "node_modules", "data", "__pycache__", ".venv"}
 FREE_FALLBACK_MODELS = (
+    "z-ai/glm-5.3:free",
     "google/gemma-4-31b-it:free",
     "openrouter/free",
     "recursive/flint-v1.1:free",
@@ -67,6 +68,8 @@ def request_model(model, messages, max_tokens, json_mode=False):
         raise RuntimeError("OPENROUTER_API_KEY is not configured; no model request was sent")
     payload = {"model": model, "max_tokens": max_tokens, "messages": messages,
                "tool_choice": "none", "include_reasoning": False}
+    if model in {"z-ai/glm-5.3:free", "google/gemma-4-31b-it:free"}:
+        payload["reasoning"] = {"max_tokens": 256}
     if json_mode:
         payload["response_format"] = {"type": "json_object"}
     request = urllib.request.Request(
