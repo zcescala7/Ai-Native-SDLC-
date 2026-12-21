@@ -4,6 +4,7 @@
 
   const SDLC = (global.SDLC = global.SDLC || {});
   const tasksById = new Map();
+  let hasLoadedTasks = false;
 
   function setMessage(message, kind = 'info') {
     const target = document.getElementById('task-queue-message');
@@ -60,6 +61,35 @@
     });
   }
 
+  function renderArtifact(container, content) {
+    container.replaceChildren();
+    const text = String(content || '');
+    const sections = text.split(/(?=^diff --git )/m).filter(Boolean);
+    const isPatch = sections.length > 0 && sections.every((section) => section.startsWith('diff --git '));
+    if (!isPatch) {
+      const pre = document.createElement('pre');
+      pre.textContent = text || 'No task evidence has been recorded yet.';
+      container.appendChild(pre);
+      return;
+    }
+    const summary = document.createElement('p');
+    summary.className = 'task-detail__diff-summary';
+    summary.textContent = `${sections.length} changed ${sections.length === 1 ? 'file' : 'files'} · open a file to review its patch`;
+    container.appendChild(summary);
+    sections.forEach((section) => {
+      const firstLine = section.split('\n', 1)[0];
+      const match = firstLine.match(/^diff --git a\/(.*?) b\/(.*)$/);
+      const file = document.createElement('details');
+      file.className = 'task-detail__file';
+      const heading = document.createElement('summary');
+      heading.textContent = match ? match[2] : firstLine;
+      const pre = document.createElement('pre');
+      pre.textContent = section.trimEnd();
+      file.append(heading, pre);
+      container.appendChild(file);
+    });
+  }
+
   async function showTask(taskId) {
     const panel = document.getElementById('task-detail');
     const status = document.getElementById('task-detail-status');
@@ -78,7 +108,10 @@
       (result.events || []).forEach((event) => {
         const row = document.createElement('li');
         const hash = event.payload && (event.payload.patch_sha256 || event.payload.plan_sha256);
-        row.textContent = `${event.created_at} · ${event.type}${hash ? ` · sha256:${hash}` : ''}${event.payload && event.payload.url ? ` · ${event.payload.url}` : ''}`;
+        const checkSummary = event.type === 'task.checks_completed' && event.payload && Array.isArray(event.payload.checks)
+          ? ` · ${event.payload.checks.map((check) => `${check.id}: ${check.status}`).join(', ')} · tree:${event.payload.commit_tree || 'unknown'}`
+          : '';
+        row.textContent = `${event.created_at} · ${event.type}${hash ? ` · sha256:${hash}` : ''}${checkSummary}${event.payload && event.payload.url ? ` · ${event.payload.url}` : ''}`;
         eventsList.appendChild(row);
       });
       const planApproval = result.events.find((event) => event.type === 'task.plan_awaiting_approval');
@@ -118,9 +151,31 @@
       }
       const artifactResponse = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/artifact`);
       const artifactResult = await artifactResponse.json();
-      artifact.textContent = artifactResponse.ok
-        ? artifactResult.artifact
-        : `Evidence is not available yet: ${artifactResult.error || 'artifact pending'}`;
+      let evidence = artifactResponse.ok ? artifactResult.artifact : `Evidence is not available yet: ${artifactResult.error || 'artifact pending'}`;
+      const diffResponse = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/diff`);
+      if (diffResponse.ok) {
+        const diffResult = await diffResponse.json();
+        evidence = diffResult.artifact;
+      }
+      renderArtifact(artifact, evidence);
+      const checksResponse = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/checks`);
+      if (checksResponse.ok) {
+        const checksResult = await checksResponse.json();
+        const heading = document.createElement('h4');
+        heading.className = 'task-detail__checks-heading';
+        heading.textContent = `Checks · proposed tree ${checksResult.artifact.commit_tree || 'unknown'}`;
+        artifact.appendChild(heading);
+        checksResult.artifact.checks.forEach((check) => {
+          const section = document.createElement('details');
+          section.className = 'task-detail__file';
+          const label = document.createElement('summary');
+          label.textContent = `${check.id} · ${check.status}`;
+          const output = document.createElement('pre');
+          output.textContent = check.output || `Exit code: ${check.exit_code}`;
+          section.append(label, output);
+          artifact.appendChild(section);
+        });
+      }
       panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     } catch (error) {
       status.textContent = `Could not load task: ${error.message}`;
@@ -160,6 +215,12 @@
     const tasks = Array.isArray(data.tasks) ? data.tasks : [];
     tasks.forEach((task) => tasksById.set(task.id, task));
     renderTasks(tasks);
+    if (!hasLoadedTasks) {
+      setMessage(`${tasks.length} saved ${tasks.length === 1 ? 'request' : 'requests'} loaded.`, 'info');
+      const message = document.getElementById('task-queue-message');
+      if (message) message.dataset.state = 'loaded';
+      hasLoadedTasks = true;
+    }
     return tasks;
   }
 

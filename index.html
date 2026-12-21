@@ -341,7 +341,7 @@
 
                   <div class="task-queue" aria-live="polite">
                     <div class="task-queue__heading">Saved task requests <span>LOCAL SQLITE</span></div>
-                    <p class="task-queue__message" id="task-queue-message">Loading saved requests…</p>
+                    <p class="task-queue__message" id="task-queue-message" data-state="loading">Loading saved requests…</p>
                     <ul class="task-queue__list" id="task-queue-list"></ul>
                     <section class="task-detail" id="task-detail" hidden aria-live="polite">
                       <div class="task-detail__header">
@@ -355,7 +355,7 @@
                         <button type="button" class="btn btn--primary btn--xs" id="task-create-pr" hidden>Create GitHub PR</button>
                         <small id="task-approval-note">Patch approval is bound to the exact diff; PR creation requires the GitHub App to access the selected repository.</small>
                       </div>
-                      <pre id="task-detail-artifact">Select a task to inspect its recorded plan, route, diff, and checks.</pre>
+                      <div class="task-detail__artifacts" id="task-detail-artifact">Select a task to inspect its recorded plan, route, diff, and checks.</div>
                       <ol id="task-detail-events"></ol>
                     </section>
                   </div>
@@ -460,14 +460,14 @@
           <section class="module-panel" data-panel="swarm">
             <div class="section-title">
               <h2>Module 2: Multi-Agent AI Swarm &amp; Strategic Roles</h2>
-              <span class="section-title__sub">I_AI = {i1, i2, i3, i4, i5} ↔ i6</span>
+              <span class="section-title__sub">SIMULATED DEMO DATA · I_AI = {i1, i2, i3, i4, i5} ↔ i6</span>
             </div>
 
             <div class="card card--blue">
               <div class="card__header">
                 <div>
-                  <div class="card__title">Live Swarm Collaboration Topology</div>
-                  <div class="card__subtitle">Real-time message &amp; contract handoffs across AST, code, test, policy &amp; SRE agents</div>
+                  <div class="card__title">Simulated Swarm Collaboration Topology</div>
+                  <div class="card__subtitle">Demo message and contract handoffs across simulated AST, code, test, policy, and SRE agents</div>
                 </div>
                 <span class="badge badge--cyan">AST + LSP + OPA BUS</span>
               </div>
@@ -481,7 +481,7 @@
           <section class="module-panel" data-panel="dag">
             <div class="section-title">
               <h2>Module 3: Concurrent DAG Execution Engine</h2>
-              <span class="section-title__sub">Event-Driven Parallel Verification · Tracks A–D</span>
+              <span class="section-title__sub">SIMULATED DEMO DATA · Event-Driven Parallel Verification · Tracks A–D</span>
             </div>
 
             <div class="card card--purple scan-line-effect">
@@ -491,7 +491,7 @@
                   <div class="card__subtitle">Replaces sequential CI/CD bottlenecks with simultaneous multi-track verification</div>
                 </div>
                 <div style="display:flex;align-items:center;gap:10px;">
-                  <span class="badge badge--cyan" id="dag-ws-latency">WebSocket/SSE · 16ms</span>
+                  <span class="badge badge--amber" id="dag-ws-latency" title="Simulated demo value; no WebSocket or SSE telemetry is connected">Demo stream · 16ms</span>
                   <button class="btn btn--primary btn--sm" id="btn-run-dag">▶ Trigger Parallel DAG Run</button>
                 </div>
               </div>
@@ -524,7 +524,7 @@
           <section class="module-panel" data-panel="policy">
             <div class="section-title">
               <h2>Module 4: Policy-as-Code (PaC) &amp; Governance Layer</h2>
-              <span class="section-title__sub">Open Policy Agent (OPA) · Rego Guardrails</span>
+              <span class="section-title__sub">SIMULATED DEMO DATA · Open Policy Agent (OPA) · Rego Guardrails</span>
             </div>
 
             <!-- 4 Policy Gate Cards -->
@@ -766,7 +766,7 @@
           <section class="module-panel" data-panel="observability">
             <div class="section-title">
               <h2>Module 6: Runtime Observability &amp; Closed-Loop Equilibrium</h2>
-              <span class="section-title__sub">Progressive Canaries · Circuit Breakers · Self-Correcting Loop</span>
+              <span class="section-title__sub">SIMULATED DEMO DATA · Progressive Canaries · Circuit Breakers · Self-Correcting Loop</span>
             </div>
 
             <!-- Canary Control + Circuit Breaker + Nash Score -->
@@ -820,7 +820,7 @@
               </div>
             </div>
 
-            <!-- 4 Live Telemetry Charts -->
+            <!-- Simulated demo telemetry charts -->
             <div class="grid-4">
               <div class="card">
                 <div class="card__header" style="margin-bottom:8px;">

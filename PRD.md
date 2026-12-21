@@ -2,14 +2,14 @@
 
 **Status:** Draft for review  
 **Date:** December 14, 2026  
-**Product stage:** Visual prototype; no production integrations  
+**Product stage:** Local end-to-end prototype; not ready for a limited pilot
 **Working product name:** AI Native SDLC
 
 ## 1. Summary
 
 AI Native SDLC is a control plane for software teams that want AI agents to perform bounded engineering work inside an existing software delivery process. A user submits a task against a repository. The product turns it into a reviewable plan, runs approved agents and tools in an isolated environment, evaluates the resulting changes against tests and policy, and presents evidence for a human to approve or reject.
 
-The current project is a browser-only prototype. Its agent activity, metrics, DAG runs, policy checks, approval signatures, and infrastructure controls are demonstrations backed by local stubs or generated values. The product must replace each operational claim with an observable event from a real system, or label it clearly as simulated or unavailable.
+The current project combines a local task workflow with a legacy browser dashboard. Task intake, worker execution in a temporary Git worktree, fixed syntax checks, patch approval, and GitHub App PR creation are implemented locally. The legacy agent activity, metrics, DAG runs, policy checks, approval identities, and infrastructure controls remain demonstrations backed by local stubs or generated values. This prototype is not production-ready: it lacks product authentication, enforced OS-level worker isolation, cancellation, and several other limited-pilot controls. Operational claims must be backed by system evidence or clearly labeled simulated or unavailable.
 
 The first product should prove one end-to-end workflow: **a developer submits a bounded code change, an agent proposes a patch in an isolated workspace, real checks run, and a reviewer can inspect and approve the resulting pull request.** It should not initially attempt autonomous production deployment or a general multi-agent platform.
 
@@ -289,26 +289,34 @@ Every operational UI element must answer: **what system produced this value, whe
 
 ## 17. MVP demo execution plan
 
-**Status:** Planned; demo for a senior development manager. The existing test repository is the target. Execution is local. This plan tracks the fastest path to a credible end-to-end demonstration; it does not claim the full limited-pilot acceptance criteria in Section 11 are complete.
+**Status:** Partially implemented; the demo workflow runs locally. This plan tracks the remaining work for a credible end-to-end demonstration; it does not claim the full limited-pilot acceptance criteria in Section 11 are complete.
 
 ### Scope decisions
 
-- Use the existing repository and its JavaScript stack; first inspect its actual scripts and checks.
-- Run a task worker locally in a disposable workspace pinned to a base commit. Produce a real diff and retain task events and evidence.
-- Make plan approval configurable per task; it may be disabled for small tasks. Record patch approval against the exact diff digest before a future PR creation step. PR creation and authenticated approver identity remain unimplemented in this demo slice.
+- Repository discovery is complete: this project uses a browser JavaScript frontend and Python standard-library server/worker. `npm start` runs the server; `npm run check:js` and `npm run check:python` are the available checks. The current Git branch is `main`. GitHub App access is configured separately and must be confirmed for the target repository before a run.
+- A local worker now runs in a temporary Git worktree pinned to a base commit, returns a real diff, and records task lifecycle evidence. It refuses a dirty source tree and applies a 600-second wall-clock timeout. Cancellation and OS-enforced resource isolation are not implemented.
+- Plan approval is configurable per task, and patch approval is bound to the exact diff digest. Product authentication and authenticated approver identity are not implemented.
 - Use OpenRouter. Build the initial bounded task plan locally to avoid spending a model request on boilerplate. Route code generation deterministically from plan/task characteristics (complexity, risk, and context needs) through an administrator-approved model capability table. Prefer `z-ai/glm-5.3:free`, with bounded free fallbacks to `google/gemma-4-31b-it:free`, `openrouter/free`, and `recursive/flint-v1.1:free`; never silently select a paid model. Enforce token/request budgets and record routing inputs, rule version, and decision. If route availability or required model metadata is unknown, stop with an actionable state rather than silently upgrading.
 - Keep GitHub as the review destination; a human reviews and merges the PR in GitHub. No deployment or auto-merge.
 - Clearly mark remaining simulated or unavailable UI data.
 
 ### Milestones and exit checks
 
-1. **Discover the demo repo:** confirm setup, test/lint commands, default branch, GitHub App access, and one bounded demo task. Exit: commands and permissions are documented and the task is reproducible.
-2. **Local task execution:** implement a worker that starts from the pinned commit, records durable lifecycle events, supports cancellation/failure reporting, and returns a real diff with source/result commit IDs. Exit: one task produces an inspectable patch locally.
-3. **Plan and model routing:** add the configurable plan-approval gate and deterministic OpenRouter router described above. Exit: the same plan and routing configuration yield the same route decision; paid routing requires explicit admin configuration.
-4. **Checks and evidence:** run repository-configured checks against the exact proposed commit and retain logs/results. Exit: pass, fail, skipped, timed out, and unconfigured are distinct and visible with evidence.
-5. **GitHub review loop:** require patch-bound approval, open a PR with the GitHub App, and associate it with the task. Exit: a reviewer can inspect the plan, diff, checks, routing decision, and event history, then review the PR in GitHub.
-6. **Demo rehearsal:** exercise a successful task and representative failure/denial paths. Exit: displayed operational claims have source events or are explicitly labeled demo/unavailable.
+1. **Repository discovery — complete:** setup and check commands are documented above. Before a target demo, confirm the connected App has required access and select the bounded task.
+2. **Local task execution — partial:** pinned worktree, diff, lifecycle events, and failure/timeout reporting exist. Remaining: cancellation, result commit provenance, and enforced resource/network/filesystem boundaries.
+3. **Plan and model routing — partial:** configurable plan approval and deterministic free-route selection exist. Remaining: administrator-managed route configuration and enforceable per-task request/token budgets.
+4. **Checks and evidence — partial:** fixed JavaScript/Python syntax checks run and their output is retained in the worker log. Remaining: configured checks, per-check structured outcomes bound to the proposed commit, and distinct skipped/timed-out/unconfigured states.
+5. **GitHub review loop — partial:** exact-diff approval and GitHub App PR creation exist, with a base-branch freshness check. Remaining: authenticated approver identity, provider event/status synchronization, and complete evidence association.
+6. **Demo rehearsal — remaining:** run and record a successful end-to-end task plus representative failure and denial paths. Displayed operational claims must link to source events or be labeled simulated/unavailable.
 
-### First implementation task
+### First implementation task — complete
 
-Inspect the connected test repository and report its language/framework, setup and check commands, branch/permission constraints, and a small demo task. Do not begin agent execution until the worker can enforce the local workspace and commit boundary.
+The repository and commands are identified above. For any live demo task, confirm target repository permissions and select a small change before execution. The worker uses a pinned temporary worktree, but the broader isolation requirements in Section 7.2 remain unmet.
+
+### Recommended next work, in dependency order
+
+1. Add structured, commit-bound check results and configured check definitions; this makes the review gate and evidence truthful.
+2. Add worker cancellation and bounded retry, then enforce resource and filesystem/network isolation before exposing execution beyond a trusted local demo.
+3. Add product authentication and server-side roles so approvals and PR actions have attributable, authorized actors.
+4. Complete event/evidence provenance and GitHub PR status synchronization; validate stale-base, denial, disconnect, and retry behavior.
+5. Rehearse the end-to-end demo and record outcomes. Defer greenfield bootstrap and Azure DevOps until the existing-repository workflow is proven.

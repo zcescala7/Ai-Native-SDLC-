@@ -1,11 +1,10 @@
 # Follow-up from the first GitHub PR
 
-PR #1 was created successfully and is open for manual review. The task flow reached `PR_CREATED`; merging remains a human action.
+PR #1 was created successfully, reviewed, and merged. The task flow reached `PR_CREATED`; the merge was completed manually.
 
 ## Remaining work
 
-- Review PR #1 on GitHub, especially the rendered README section and the diff's Markdown formatting. Confirm it accurately describes reconnecting the GitHub App to refresh repository access.
-- Merge PR #1 manually after review, or leave it open with requested changes.
-- Investigate the older failed task requests in the local task list if they are still relevant; the screenshots show multiple failed attempts alongside the successful PR run.
-- Improve task history presentation: the saved requests panel briefly says “Loading saved requests...” while rows are already visible, and the displayed patch is a long raw diff that is difficult to scan. Show a clear loaded state and make file-level review easier.
-- Keep prototype boundaries clear: dashboard activity, policy, and runtime metrics are simulated; GitHub PR creation is real. Follow up on replacing or labeling demo metrics before treating the dashboard as operational evidence.
+- Completed: review and merge PR #1. Its README section describes reconnecting the GitHub App to refresh the installation repository list.
+- Completed: task history now reports when saved requests finish loading and presents available diffs as collapsible per-file sections.
+- Older failed requests were investigated. Most were repeated attempts blocked by free-model rate limits or empty responses; one failed because the source tree was dirty, and one model-produced patch failed exact-match/check validation. The later successful task produced PR #1, so these historical failures do not need retrying.
+- Completed: legacy swarm, DAG, policy, and observability panels now identify their values as simulated demo data. The swarm title and stream badge no longer imply live integrations. GitHub PR creation remains the real provider-backed dashboard action.

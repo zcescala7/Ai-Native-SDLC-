@@ -158,6 +158,28 @@ def apply_model_edits(worktree, response_text):
     return sorted(changed)
 
 
+def configured_checks(worktree):
+    config_path = worktree / ".sdlc-checks.json"
+    if not config_path.is_file():
+        raise RuntimeError("Repository check configuration .sdlc-checks.json is missing")
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise RuntimeError(f"Invalid .sdlc-checks.json: {error}") from None
+    scripts = config.get("scripts") if isinstance(config, dict) and config.get("version") == 1 else None
+    if not isinstance(scripts, list) or not scripts or any(not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9:_-]+", name) for name in scripts):
+        raise RuntimeError(".sdlc-checks.json must contain version 1 and a non-empty scripts array of npm script names")
+    package_path = worktree / "package.json"
+    if not package_path.is_file():
+        raise RuntimeError("Configured npm checks require package.json")
+    package = json.loads(package_path.read_text(encoding="utf-8"))
+    available = package.get("scripts", {})
+    missing = [name for name in scripts if name not in available]
+    if missing:
+        raise RuntimeError("Configured npm scripts are missing: " + ", ".join(missing))
+    return [{"id": name, "command": ["npm", "run", name]} for name in scripts]
+
+
 def main():
     if len(sys.argv) != 3:
         raise RuntimeError("Usage: python3 scripts/local-worker.py <repo-path> <task-description>")
@@ -190,13 +212,34 @@ def main():
             if not diff.strip():
                 raise RuntimeError("Validated model edits produced no diff")
             print("Generated diff:\n" + diff, flush=True)
-            checks = [
-                ["npm", "run", "check:js"],
-                ["npm", "run", "check:python"],
-            ]
-            for check in checks:
-                print(f"$ {' '.join(check)}", flush=True)
-                print(run(check, worktree), flush=True)
+            proposed_commit = run(["git", "write-tree"], worktree).strip()
+            check_definitions = configured_checks(worktree)
+            check_results = []
+            for definition in check_definitions:
+                try:
+                    result = subprocess.run(definition["command"], cwd=worktree, text=True,
+                                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                            timeout=180, check=False)
+                    check_results.append({
+                        "id": definition["id"],
+                        "status": "passed" if result.returncode == 0 else "failed",
+                        "exit_code": result.returncode,
+                        "output": result.stdout[-12000:],
+                        "commit_tree": proposed_commit,
+                    })
+                except subprocess.TimeoutExpired as error:
+                    output = error.stdout or ""
+                    if isinstance(output, bytes):
+                        output = output.decode("utf-8", errors="replace")
+                    check_results.append({"id": definition["id"], "status": "timed_out",
+                                          "exit_code": None, "output": output[-12000:],
+                                          "commit_tree": proposed_commit, "timeout_seconds": 180})
+            checks_path = Path(temp) / "check-results.json"
+            checks_path.write_text(json.dumps({"commit_tree": proposed_commit, "checks": check_results}, ensure_ascii=False), encoding="utf-8")
+            print("Check results JSON:\n" + checks_path.read_text(encoding="utf-8"), flush=True)
+            if any(item["status"] != "passed" for item in check_results):
+                raise RuntimeError("One or more configured checks did not pass")
+            print(f"Proposed tree: {proposed_commit}", flush=True)
             print(f"Base commit: {base}")
             print("Proposed diff:")
             print(run(["git", "diff", "--"], worktree))

@@ -11,6 +11,8 @@ npm start
 
 Run the browser JavaScript syntax checks with `npm run check:js` and the Python syntax checks with `npm run check:python`.
 
+The local worker reads the version 1 `.sdlc-checks.json` file and runs its listed npm script names in the proposed worktree. Each result is recorded with the proposed Git tree hash, status, exit code, and output. A failed or timed-out check prevents patch review approval. Keep this file limited to script names defined in `package.json`; task workers do not accept arbitrary shell commands from task input.
+
 ### Deterministic model routing prototype
 
 The local router classifies a JSON plan with fixed rules and emits a route decision without making a model call:

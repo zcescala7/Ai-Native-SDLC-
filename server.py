@@ -311,6 +311,23 @@ def run_local_task(task_id, intent):
         artifact_dir.mkdir(parents=True, exist_ok=True)
         artifact_path = artifact_dir / f"{task_id}.log"
         artifact_path.write_text(result.stdout, encoding="utf-8")
+        checks_marker = "Check results JSON:\n"
+        check_results = None
+        if checks_marker in result.stdout:
+            raw_checks = result.stdout.split(checks_marker, 1)[1].split("\nProposed tree: ", 1)[0]
+            try:
+                check_results = json.loads(raw_checks)
+            except json.JSONDecodeError:
+                check_results = None
+        if check_results is not None:
+            checks_path = artifact_dir / f"{task_id}.checks.json"
+            checks_path.write_text(json.dumps(check_results, indent=2, sort_keys=True), encoding="utf-8")
+            update_task(task_id, "running", "task.checks_completed", {
+                "artifact": str(checks_path.relative_to(ROOT)),
+                "commit_tree": check_results.get("commit_tree"),
+                "checks": [{key: value for key, value in item.items() if key != "output"}
+                           for item in check_results.get("checks", [])],
+            })
         if result.returncode:
             update_task(task_id, "failed", "task.worker_failed", {
                 "exit_code": result.returncode,
@@ -319,9 +336,7 @@ def run_local_task(task_id, intent):
             })
             return
         diff_marker = "Generated diff:\n"
-        diff_text = result.stdout.split(diff_marker, 1)[1] if diff_marker in result.stdout else ""
-        if "\n$ npm run check:" in diff_text:
-            diff_text = diff_text.split("\n$ npm run check:", 1)[0]
+        diff_text = result.stdout.split(diff_marker, 1)[1].split("\nCheck results JSON:\n", 1)[0] if diff_marker in result.stdout else ""
         diff_path = artifact_dir / f"{task_id}.diff"
         diff_path.write_text(diff_text, encoding="utf-8")
         diff_hash = hashlib.sha256(diff_text.encode("utf-8")).hexdigest()
@@ -331,6 +346,7 @@ def run_local_task(task_id, intent):
             "patch_sha256": diff_hash,
             "base_commit": result.stdout.split("Base commit: ", 1)[-1].splitlines()[0]
             if "Base commit: " in result.stdout else None,
+            "proposed_tree": check_results.get("commit_tree") if check_results else None,
         })
     except subprocess.TimeoutExpired:
         update_task(task_id, "failed", "task.worker_timeout", {"limit_seconds": 600})
@@ -673,10 +689,10 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_json(404, {"error": "Task not found"})
                 return
             if separator:
-                if resource not in {"artifact", "diff"}:
+                if resource not in {"artifact", "diff", "checks"}:
                     self.send_json(404, {"error": "Task resource not found"})
                     return
-                extension = "log" if resource == "artifact" else "diff"
+                extension = {"artifact": "log", "diff": "diff", "checks": "checks.json"}[resource]
                 artifact_path = ROOT / "data" / "task-artifacts" / f"{task_id}.{extension}"
                 if not artifact_path.is_file():
                     self.send_json(404, {"error": "Task artifact not ready"})
